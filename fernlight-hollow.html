@@ -126,7 +126,11 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 #tSword{background:#d7dde4}
 #tTalk{background:var(--gold)}
 #tRun{background:#f4a55d}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.lb{position:fixed;left:0;right:0;height:0;background:#000;z-index:8;pointer-events:none;transition:height .6s ease}
+#lbTop{top:0}#lbBot{bottom:0}
+body.cine .lb{height:9vh}
+body.cine #hud,body.cine #tags{opacity:0;transition:opacity .4s}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}.lb{transition:none}}
 </style>
 
 <div id="stage"><canvas id="view" aria-label="Fernlight Hollow 3D game view"></canvas><canvas id="hud"></canvas><div id="tags"></div></div>
@@ -136,6 +140,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
   <button class="icon" id="btnPause" aria-label="Pause">II</button>
   <button class="icon" id="btnSound" aria-label="Sound" aria-pressed="true">&#9835;</button>
 </div>
+<div class="lb" id="lbTop"></div><div class="lb" id="lbBot"></div>
 <div id="obj" hidden><b>OBJECTIVE</b><span id="objText"></span></div>
 <div id="prompt" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -157,7 +162,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 
 <section class="overlay" id="ovTitle">
   <div class="panel">
-    <p class="eyebrow">A woodland story in pixel 3D</p>
+    <p class="eyebrow">A cinematic fantasy pixel-art story</p>
     <h1>Fernlight Hollow</h1>
     <div class="portraits">
       <figure><canvas id="pFront" width="32" height="32"></canvas><figcaption>Front</figcaption></figure>
@@ -871,7 +876,9 @@ const POST_MAT = new THREE.ShaderMaterial({
       c = (c - 0.5) * 1.12 + 0.5;
       c = mix(c, c * vec3(0.82, 0.96, 1.08), (1.0 - l) * 0.5);
       c = mix(c, c * vec3(1.08, 1.03, 0.86), l * 0.4);
-      c = floor(c * levels + 0.5 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.85) / levels;      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.6;
+      c = floor(c * levels + 0.5 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.85) / levels;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
   depthTest: false, depthWrite: false,
 });
@@ -956,7 +963,7 @@ function renderStory() {
 // Graphics style: 'story' (default), 'pixel' (pixel-art pass) or 'smooth' (plain full resolution)
 const STYLE_NAMES = { story: 'Storybook', pixel: 'Pixel', smooth: 'Smooth' };
 const nextStyle = () => ({ pixel: 'story', story: 'smooth', smooth: 'pixel' })[STYLE];
-let STYLE = 'smooth';
+let STYLE = 'pixel';
 
 function applyTextureStyle() {
   const smooth = false, seen = new Set(), groundTex = WORLD && WORLD.userData.groundTex;
@@ -3117,10 +3124,10 @@ function updateVisuals(dt) {
   const glowA = Math.max(0, p.castT) / 0.2;
   FAIRY.glow.scale.setScalar(0.4 + glowA * 0.5); VM.glow.scale.setScalar(0.28 + glowA * 0.4);
   const blink = p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0 && state === 'play';
-  FAIRY.root.visible = !blink && state !== 'over' && (viewMode === 'tp' || state === 'title');
+  FAIRY.root.visible = !blink && state !== 'over' && (viewMode === 'tp' || state === 'title' || state === 'talk');
   
   if (FAIRY.sword) FAIRY.sword.visible = viewMode === 'tp' || state === 'title';
-  const fpOn = viewMode === 'fp' && state !== 'title' && state !== 'over';
+  const fpOn = viewMode === 'fp' && state !== 'title' && state !== 'over' && state !== 'talk';
   VM.vm.visible = fpOn && p.wandT > 0; VM.sv.visible = fpOn && !!swordKind();
   for (const pt of petals) if (!pt.got) { const y = 0.55 + Math.sin(time * 2.4 + pt.ph) * 0.08; pt.spr.position.y = y; pt.glow.position.y = y; pt.glow.material.opacity = 0.55 + Math.sin(time * 3 + pt.ph) * 0.2; }
   for (const s of shards) if (!s.got) s.obj.rotation.y += dt * 0.8;
@@ -3147,7 +3154,16 @@ function updateVisuals(dt) {
   const head = V3c.set(p.x, pg + p.flyH + 0.75, p.z);
   const fov = (viewMode === 'fp' ? 72 : 62) + (p.running ? 8 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
-  if (camMode === 'fp') {
+  const cine = state === 'talk' && dlgNPC;
+  if (cine) {
+    // conversation shot: the camera swings to the side and frames both fairies
+    const n = dlgNPC, nx = n.x - p.x, nz = n.z - p.z, nd = Math.hypot(nx, nz) || 1, side = new THREE.Vector3(-nz / nd, 0, nx / nd);
+    const mid = new THREE.Vector3((p.x + n.x) / 2, (pg + surfaceY(n.x, n.z)) / 2 + 0.85, (p.z + n.z) / 2);
+    const want = mid.clone().addScaledVector(side, 3.4).add(new THREE.Vector3(0, 0.55, 0));
+    camera.position.lerp(want, Math.min(1, dt * 3));
+    camera.position.y = Math.max(surfaceY(camera.position.x, camera.position.z) + 0.4, camera.position.y);
+    camera.lookAt(mid);
+  } else if (camMode === 'fp') {
     const step = p.moving && p.flyH < 0.3 ? Math.sin(p.walkT * (p.running ? 16 : 11)) * (p.running ? 0.025 : 0.015) : 0;
     camera.position.set(p.x, pg + p.flyH + bob + 0.86 + step, p.z);
     camera.rotation.set(pitch, yaw, 0);
@@ -3260,7 +3276,7 @@ function renderPortraits() {
 function resize() {
   // one art pixel is about a 340th of the screen height, like the reference paintings
   const w = window.innerWidth, h = window.innerHeight, smooth = STYLE !== 'pixel';
-  const P = smooth ? 2 : clamp(Math.round(h / 450), 2, 4), lw = Math.ceil(w / P), lh = Math.ceil(h / P);
+  const P = smooth ? 2 : clamp(Math.round(h / 360), 2, 6), lw = Math.ceil(w / P), lh = Math.ceil(h / P);
   if (smooth) {
     const story = STYLE === 'story';
     renderer.setPixelRatio(Math.min((window.devicePixelRatio || 1) * (story ? 1.25 : 1.5), story ? 2 : 2.5)); renderer.setSize(w, h, false);
@@ -3283,7 +3299,8 @@ function loop(ts) {
   if (state !== 'paused') update(dt);
   if (STYLE === 'story') renderStory(); else if (STYLE === 'smooth') renderer.render(scene, camera); else renderPixel();
   drawHUD(); updateTags();
-  $('obj').hidden = state === 'title' || state === 'shop';
+  $('obj').hidden = state === 'title' || state === 'shop' || state === 'talk';
+  document.body.classList.toggle('cine', state === 'title' || state === 'talk' || state === 'won' || state === 'over');
   if (!playing()) { $('prompt').hidden = true; $('tTalk').hidden = true; }
   if (!$('ovTitle').hidden) renderPortraits();
   requestAnimationFrame(loop);
