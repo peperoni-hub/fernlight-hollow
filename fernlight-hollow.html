@@ -465,6 +465,7 @@ const MUSH = spriteRows(['.RRR.', 'RwRRR', 'RRRwR', '.sSs.', '..s..'], { R: '#c8
 const FERN = spriteRows(['F...F...F', '.F..F..F.', '.F.FFF.F.', '..FFdFF..', '...FdF...', '....d....'], { F: '#2f6a33', d: '#244f28' });
 const TUFT = spriteRows(['.L...L.', '.L.L.L.', 'L.LLL.L', '.LDLDL.', '..DLD..'], { L: '#7cc152', D: '#3d6e2f' });
 const FLOWER_COLS = ['#f4f0e6', '#ffd86a', '#f29fc4', '#b9a3ff', '#8fd3ff'];
+const LUPINS = ['#8a5ad8', '#c46ad0', '#f2c94c'].map(p => spriteRows(['.p.', 'ppp', '.p.', 'ppp', '.p.', 'pPp', '.g.', 'gg.', '.g.'], { p, P: '#ffffff', g: '#3f7d35' }));
 const FLOWERS = FLOWER_COLS.map(p => spriteRows(['.p.', 'pcp', '.p.', '.g.', '.g.', 'gg.'], { p, c: p === '#ffd86a' ? '#e08a3a' : '#ffd86a', g: '#3f7d35' }));
 const FONT = {
   '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '011', '001', '111'], '4': ['101', '101', '111', '001', '001'],
@@ -478,7 +479,7 @@ const V = (x, z) => [VILLAGE.x + x, VILLAGE.z + z];
 const SPOTS = {
   fennel: V(2.7, 5), board: V(3.8, 5.9),
   bram: V(-4.4, 1.6), forge: V(-6.1, 1.2), anvil: V(-5.1, 2.6),
-  lune: V(5.4, 1.6), stall: V(7, 1.4),
+  lune: V(5.4, 1.6), stall: V(7, 1.4), fountain: V(4.2, -6.2),
   queen: [PAL.x, PAL.z + 4.4],
   houses: [V(-6, -4.2), V(7, -4.2), V(-5.4, 7.4), V(6.4, 7.6)],
 };
@@ -494,9 +495,9 @@ function genWorld(sd) {
   const cx = MW >> 1, cy = (MH >> 1) - 2;
   const ponds = [];
   for (let t = 0; t < 600 && ponds.length < 7; t++) {
-    const x = 7 + Math.floor(R() * (MW - 14)), y = 7 + Math.floor(R() * (MH - 14)), r = 3 + R() * 2.6;
+    const lake = ponds.length === 0, m = lake ? 18 : 7, x = m + Math.floor(R() * (MW - 2 * m)), y = m + Math.floor(R() * (MH - 2 * m)), r = lake ? 8.5 + R() * 2 : 3 + R() * 2.6;
     if (Math.hypot(x - VILLAGE.x, y - VILLAGE.z) < 17 || inPalaceZone(x, y) || Math.hypot(x - PAL.x, y - PAL.z) < 15) continue;
-    if (ponds.some(p => Math.hypot(p.x - x, p.y - y) < 16)) continue;
+    if (ponds.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r + 8)) continue;
     ponds.push({ x, y, r });
   }
   for (const p of ponds) {
@@ -508,6 +509,16 @@ function genWorld(sd) {
     }
     if (p.r >= 4) { p.island = true; for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) if (Math.hypot(x - p.x, y - p.y) < 1.3) { G[I(x, y)] = 0; C[I(x, y)] = 1; } }
   }
+  // waterfalls tumble into the lake and a couple of ponds
+  const falls = [];
+  ponds.slice(0, 3).forEach((p, k) => {
+    const a = k === 0 ? -Math.PI / 2 : R() * Math.PI * 2;
+    let d = p.r + 0.6, fx, fz;
+    do { fx = p.x + 0.5 + Math.cos(a) * d; fz = p.y + 0.5 + Math.sin(a) * d; d += 0.5; } while (d < p.r + 6 && inb(Math.floor(fx), Math.floor(fz)) && G[I(Math.floor(fx), Math.floor(fz))] === 2);
+    if (!inb(Math.floor(fx), Math.floor(fz))) return;
+    falls.push({ x: fx, z: fz, ang: Math.atan2(p.x + 0.5 - fx, p.y + 0.5 - fz) });
+    for (let y = Math.floor(fz) - 2; y <= Math.floor(fz) + 2; y++) for (let x = Math.floor(fx) - 2; x <= Math.floor(fx) + 2; x++) if (inb(x, y) && G[I(x, y)] !== 2) C[I(x, y)] = 1;
+  });
   const clearings = [{ x: VILLAGE.x, y: VILLAGE.z, r: VILLAGE.r }];
   for (let t = 0; t < 900 && clearings.length < 16; t++) {
     const x = 6 + Math.floor(R() * (MW - 12)), y = 6 + Math.floor(R() * (MH - 12)), r = 2.5 + R() * 2.5;
@@ -536,7 +547,7 @@ function genWorld(sd) {
   const trees = [];
   const isTree = (x, y) => inb(x, y) && O[I(x, y)] === 1;
   const addTree = (x, y, border) => {
-    const pine = nz2(x * .1 + 50, y * .1) > .56;
+    const pine = nz2(x * .1 + 50, y * .1) > .56 || (ponds[0] && Math.hypot(x - ponds[0].x, y - ponds[0].y) < ponds[0].r + 7);
     const kind = pine ? 'pine' : (!border && R() < 0.13) ? 'autumn' : 'oak';
     trees.push({ x: x + 0.5 + (R() - .5) * 0.4, z: y + 0.5 + (R() - .5) * 0.4, kind, s: 0.85 + R() * 0.4, rot: R() * 6.283, v: R() });
   };
@@ -551,6 +562,7 @@ function genWorld(sd) {
     if (R() < dens && !isTree(x - 1, y) && !isTree(x, y - 1)) { O[i] = 1; addTree(x, y, false); }
   }
   for (let y = cy - 1; y <= cy; y++) for (let x = cx - 1; x <= cx + 1; x++) O[I(x, y)] = 4;
+  for (const fl of falls) for (let y = Math.floor(fl.z) - 1; y <= Math.floor(fl.z) + 1; y++) for (let x = Math.floor(fl.x) - 1; x <= Math.floor(fl.x) + 1; x++) if (inb(x, y) && G[I(x, y)] !== 2) O[I(x, y)] = 3;
   for (let y = Math.floor(PAL.z - 3.5); y <= Math.floor(PAL.z + 3); y++) for (let x = Math.floor(PAL.x - 6.5); x <= Math.floor(PAL.x + 6.5); x++) if (inb(x, y)) O[I(x, y)] = 5;
   const sx = cx, sy = cy + 5;
   const bushes = [], rocks = [], deco = [];
@@ -562,10 +574,12 @@ function genWorld(sd) {
     if (!reserved && !near && r < (C[i] ? 0.015 : 0.035)) { O[i] = 2; bushes.push({ x: x + .5, z: y + .5, s: 0.85 + R() * 0.35, berries: R() < .4 }); continue; }
     if (!reserved && !near && r < (C[i] ? 0.02 : 0.045)) { O[i] = 3; rocks.push({ x: x + .5, z: y + .5, s: 0.8 + R() * 0.5, rot: R() * 6.28 }); continue; }
     const q = R();
-    if (q < 0.10) { const n = 2 + Math.floor(R() * 3), col = Math.floor(R() * FLOWERS.length); for (let k = 0; k < n; k++) deco.push({ img: FLOWERS[col], x: x + 0.1 + R() * 0.8, z: y + 0.1 + R() * 0.8 }); }
+    if (reserved && R() < 0.12) deco.push({ img: LUPINS[Math.floor(R() * LUPINS.length)], x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
+    if (q < (reserved ? 0.38 : 0.10)) { const n = 2 + Math.floor(R() * 3), col = Math.floor(R() * FLOWERS.length); for (let k = 0; k < n; k++) deco.push({ img: FLOWERS[col], x: x + 0.1 + R() * 0.8, z: y + 0.1 + R() * 0.8 }); }
     else if (!reserved && q < 0.16) deco.push({ img: FERN, x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
     else if (!reserved && q < 0.175) deco.push({ img: MUSH, x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
-    if (R() < 0.7) deco.push({ img: TUFT, x: x + R(), z: y + R() });
+    const tufts = C[i] ? 1 : 2; for (let k = 0; k < tufts; k++) if (R() < 0.75) deco.push({ img: TUFT, x: x + R(), z: y + R() });
+    if (!C[i] && !reserved && R() < 0.22) deco.push({ img: FERN, x: x + R(), z: y + R() });
   }
   const bfs = pass => {
     const seen = new Uint8Array(MW * MH), q = [I(sx, sy)]; seen[q[0]] = 1;
@@ -606,13 +620,13 @@ function genWorld(sd) {
     const c = ecand[Math.floor(R() * ecand.length)];
     if (foes.every(f => Math.hypot(f.x - c.x, f.y - c.y) >= 6) && chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 2)) foes.push(c);
   }
-  return { seed: sd, G, O, trees, bushes, rocks, deco, cx, cy, sx, sy, petalTiles: chosen, shardTiles: shards, foeTiles: foes, ecand, nzG, elder: { x: cx + 0.5, z: cy + 0.1, bloom: false } };
+  return { seed: sd, falls, ponds, G, O, trees, bushes, rocks, deco, cx, cy, sx, sy, petalTiles: chosen, shardTiles: shards, foeTiles: foes, ecand, nzG, elder: { x: cx + 0.5, z: cy + 0.1, bloom: false } };
 }
 
 /* ---------- ground texture + minimap ---------- */
-const GR = { dd: '#3a6b2f', d: '#467d35', m: '#56913d', l: '#69a647', hl: '#8cc45a' };
+const GR = { dd: '#22492c', d: '#2d5c32', m: '#3c7438', l: '#5a933c', hl: '#a8c94a' };
 const PA = { m: '#b08a5c', d: '#8d6a43', l: '#ccaa7a' };
-const WA = { bank: '#2c4f30', foam: '#d4f1f7', l: '#86c9dc', l2: '#5aa9c6', m: '#3f88ab', d: '#336f92' };
+const WA = { bank: '#2a4a34', foam: '#e2f6ff', l: '#8fd0ec', l2: '#6aaee0', m: '#3d7fc4', d: '#2a5e9e' };
 const BR = { p: '#a87644', p2: '#94653a', gap: '#4d3019', rail: '#6b4526', post: '#3e2614' };
 function bakeGround() {
   const WW = MW * 16, WH = MH * 16;
@@ -640,7 +654,7 @@ function bakeGround() {
       const px = tx * 16 + lx, py = ty * 16 + ly;
       let col;
       if (t === 0) { const v = nzG(px * 0.045, py * 0.045) + bay(px, py) * 0.18; col = v > 0.66 ? GR.l : v > 0.42 ? GR.m : v > 0.25 ? GR.d : GR.dd; }
-      else if (t === 1) { const d = edgeDist(tx, ty, lx, ly, notPath), e = 1 + hash(px, py >> 1) * 1.8, h = hash(px * 3, py * 7); col = d < e ? GR.d : d < e + 1 ? PA.d : h < 0.04 ? PA.l : h < 0.07 ? PA.d : PA.m; }
+      else if (t === 1) { const d = edgeDist(tx, ty, lx, ly, notPath), e = 1 + hash(px, py >> 1) * 1.8, row = Math.floor(py / 5), off = (row % 2) * 3, gap = py % 5 === 0 || (px + off) % 7 === 0, sc = hash(Math.floor((px + off) / 7), row); col = d < e ? GR.d : gap ? (sc < 0.3 ? '#4f6a36' : '#5a4a32') : (hash(px * 3, py * 7) < 0.06 ? PA.l : sc < 0.25 ? '#c9a46a' : sc < 0.5 ? '#b8935a' : sc < 0.75 ? '#d4b47c' : '#a88850'); }
       else if (t === 2) {
         const d = edgeDist(tx, ty, lx, ly, notWater);
         const v = Math.sin(px * 0.3 + py * 0.12 + nzG(px * .04, py * .04) * 5) + bay(px, py) * 0.9;
@@ -687,14 +701,14 @@ renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.BasicShadowMap;
 const scene = new THREE.Scene();
-const FOG_COL = new THREE.Color('#c4cf9c');
+const FOG_COL = new THREE.Color('#9cc4b0');
 scene.fog = new THREE.Fog(FOG_COL, 16, 70);
 scene.background = FOG_COL;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.04, 420);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xdff2ff, 0x34502a, 0.72));
-const sun = new THREE.DirectionalLight(0xffe0a8, 0.85);
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x1e3a2a, 0.7));
+const sun = new THREE.DirectionalLight(0xfff0c8, 1.05);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
@@ -705,7 +719,7 @@ const SUN_OFF = new THREE.Vector3(18, 24, 12);
 const SUN_DIR = SUN_OFF.clone().normalize();
 (() => {
   const geo = new THREE.SphereGeometry(300, 24, 14), p = geo.attributes.position, cols = [];
-  const top = new THREE.Color('#78b0c6'), warm = new THREE.Color('#f3d49a');
+  const top = new THREE.Color('#4f93d6'), warm = new THREE.Color('#fff2c4');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / 300, y = p.getY(i) / 300, z = p.getZ(i) / 300;
     const t = clamp(y, 0, 1), c = FOG_COL.clone().lerp(top, Math.pow(t, 0.55));
@@ -808,6 +822,8 @@ const MAT = {
   bark: new THREE.MeshLambertMaterial({ map: BARK_TEX }),
   rock: new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, specular: 0x000000 }),
   water: new THREE.MeshBasicMaterial({ map: SPARK_TEX, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }),
+  glint: new THREE.MeshPhongMaterial({ color: 0x4f8fd0, transparent: true, opacity: 0.3, shininess: 120, specular: 0xffffff, depthWrite: false }),
+  pad: new THREE.MeshLambertMaterial({ color: 0x5a9a3c, side: THREE.DoubleSide }),
   beam: new THREE.MeshBasicMaterial({ color: 0xc8b8ff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide }),
   stone: new THREE.MeshLambertMaterial({ map: brickTex('#ece6f4', '#ddd5ea', '#b9b0cc') }),
   stoneGrey: new THREE.MeshLambertMaterial({ map: brickTex('#8d9096', '#7a7d84', '#55585e') }),
@@ -838,6 +854,42 @@ const pixelSprite = (canvas, h) => {
   s.scale.set(h * canvas.width / canvas.height, h, 1); return s;
 };
 const SUN_SPRITE = glowSprite(0xffe2a8, 60, 0.55); SUN_SPRITE.material.fog = false; scene.add(SUN_SPRITE);
+// pixel clouds on the sky dome
+const CLOUDS = new THREE.Group(); scene.add(CLOUDS);
+(() => {
+  const R = mulberry32(77);
+  for (let k = 0; k < 4; k++) {
+    const c = mk(48, 20), g = c.getContext('2d'), n = makeNoise(R);
+    for (let y = 0; y < 20; y++) for (let x = 0; x < 48; x++) {
+      const e = ((x - 24) / 24) ** 2 + ((y - 11) / 9) ** 2, v = n(x * 0.18, y * 0.25) - e * 0.75 + bay(x, y) * 0.12;
+      if (v > 0.18) { g.fillStyle = v > 0.42 ? '#ffffff' : v > 0.3 ? '#eef6ff' : '#cfe2f4'; g.fillRect(x, y, 1, 1); }
+    }
+    const t = tex(c);
+    for (let i = 0; i < 4; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, fog: false, depthWrite: false, opacity: 0.92 }));
+      const a = R() * Math.PI * 2, el = 0.25 + R() * 0.35, d = 240;
+      s.position.set(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d);
+      s.scale.set(70 + R() * 50, 30 + R() * 14, 1); s.renderOrder = -9;
+      CLOUDS.add(s);
+    }
+  }
+})();
+// sunbeams slanting down through the canopy
+const SHAFT_MAT = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const SHAFTS = Array.from({ length: reduceMotion ? 6 : 14 }, () => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 16), SHAFT_MAT.clone()); m.userData = { x: 0, z: 0, ph: Math.random() * 6, w: 0.6 + Math.random() * 1.4 };
+  m.position.y = -100; scene.add(m); return m;
+});
+function updateShafts(px, pz) {
+  for (const m of SHAFTS) {
+    const u = m.userData;
+    if (Math.hypot(u.x - px, u.z - pz) > 22) { const a = Math.random() * 6.28, r = 4 + Math.random() * 16; u.x = px + Math.cos(a) * r; u.z = pz + Math.sin(a) * r; }
+    m.position.set(u.x, 7.5, u.z);
+    m.rotation.set(0, Math.atan2(camera.position.x - u.x, camera.position.z - u.z), 0);
+    m.rotateX(-0.45); m.scale.x = u.w;
+    u.ph += 0.004; m.material.opacity = 0.045 + Math.sin(u.ph) * 0.03;
+  }
+}
 function addMesh(parent, geo, mat, x, y, z, opts = {}) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
   if (opts.ry) m.rotation.y = opts.ry; if (opts.rx) m.rotation.x = opts.rx; if (opts.rz) m.rotation.z = opts.rz;
@@ -936,7 +988,7 @@ function updateParticles(dt) {
   }
   PS.geo.attributes.position.needsUpdate = true; PS.geo.attributes.color.needsUpdate = true;
 }
-const FF = makePoints(40, 0.07, true);
+const FF = makePoints(90, 0.06, true);
 const fireflies = Array.from({ length: FF.n }, () => ({ x: 0, y: -100, z: 0, vx: 0, vy: 0, vz: 0, ph: Math.random() * 6 }));
 const LV = makePoints(reduceMotion ? 20 : 70, 0.07, false);
 const LEAF_COLS = ['#e09a3a', '#c0702a', '#9cc452', '#f2c15a'].map(c => new THREE.Color(c));
@@ -957,9 +1009,10 @@ function instanced(geo, mat, items, shadow) {
   m.castShadow = !!shadow;
   return m;
 }
-const OAK_COLS = ['#4f9a3c', '#5ea443', '#6c9e37', '#4a8f3f'].map(c => new THREE.Color(c));
+const OAK_COLS = ['#1f5a3e', '#25603a', '#2c6a3c', '#1d5246'].map(c => new THREE.Color(c));
+const SUNLIT = new THREE.Color('#b4d65a'), PINE_TOP = new THREE.Color('#4f8f5a');
 const AUT_COLS = ['#d0782e', '#c4532e', '#e0a33a'].map(c => new THREE.Color(c));
-const PINE_COLS = ['#2f6b4a', '#2b5f44', '#367552'].map(c => new THREE.Color(c));
+const PINE_COLS = ['#1c4a40', '#1f5244', '#245a48'].map(c => new THREE.Color(c));
 function addObs(x, z, r, kind, h) {
   const tx = Math.floor(x), tz = Math.floor(z); if (tx < 0 || tz < 0 || tx >= MW || tz >= MH) return;
   const i = tz * MW + tx; (OBS[i] || (OBS[i] = [])).push({ x, z, r, kind, h });
@@ -985,26 +1038,35 @@ function buildWorld3D(baked) {
   for (let i = 0; i < 1100; i++) {
     const x = -12 + R() * (MW + 24), z = -12 + R() * (MH + 24);
     if (x > 0.5 && x < MW - 0.5 && z > 0.5 && z < MH - 0.5) continue;
-    all.push({ x, z, kind: R() < .4 ? 'pine' : 'oak', s: 0.9 + R() * 0.5, rot: R() * 6.28, v: R() });
+    all.push({ x, z, kind: R() < .4 ? 'pine' : 'oak', s: 0.9 + R() * 0.5, rot: R() * 6.28, v: R(), outer: true });
   }
-  const trunks = [], blobs = [], cones = [];
+  // giant woodland trees: thick rooted trunks, canopies that run from deep teal shade to sunlit yellow-green
+  const trunks = [], blobs = [], cones = [], roots = [];
+  const lerpCol = (a, b, t) => a.clone().lerp(b, t);
   for (const t of all) {
     const s = t.s, cs = Math.cos(t.rot), sn = Math.sin(t.rot);
     const at = (dx, dz) => [t.x + dx * cs - dz * sn, t.z + dx * sn + dz * cs];
+    const mossy = t.v > 0.55 ? new THREE.Color('#9fb08a') : new THREE.Color('#ffffff');
     if (t.kind === 'pine') {
-      trunks.push({ x: t.x, y: 0, z: t.z, sx: s * 0.8, sy: 0.9 * s, sz: s * 0.8, ry: t.rot });
-      const c = PINE_COLS[Math.floor(t.v * 3)];
-      [[0.55, 1.0, 1.5], [1.25, 0.78, 1.3], [1.9, 0.52, 1.1]].forEach(([y, r, h]) => cones.push({ x: t.x, y: y * s, z: t.z, sx: r * s, sy: h * s, sz: r * s, ry: t.rot, c }));
+      trunks.push({ x: t.x, y: 0, z: t.z, sx: s * 1.3, sy: 1.8 * s, sz: s * 1.3, ry: t.rot, c: mossy });
+      const base = PINE_COLS[Math.floor(t.v * 3)];
+      [[0.9, 1.6, 2.0], [1.9, 1.3, 1.8], [2.8, 1.05, 1.6], [3.6, 0.78, 1.4], [4.3, 0.5, 1.2]].forEach(([y, r, h], i) =>
+        cones.push({ x: t.x, y: y * s, z: t.z, sx: r * s, sy: h * s, sz: r * s, ry: t.rot + i, c: lerpCol(base, PINE_TOP, i / 5) }));
     } else {
-      trunks.push({ x: t.x, y: 0, z: t.z, sx: s, sy: 1.55 * s, sz: s, ry: t.rot });
-      const pal = t.kind === 'autumn' ? AUT_COLS : OAK_COLS, c = pal[Math.floor(t.v * pal.length)];
-      [[0, 1.95, 0, 0.95], [0.5, 1.65, 0.28, 0.68], [-0.45, 1.7, -0.3, 0.7], [0.05, 2.5, -0.05, 0.66]].forEach(([dx, y, dz, r]) => {
+      trunks.push({ x: t.x, y: 0, z: t.z, sx: s * 2.1, sy: 4.4 * s, sz: s * 2.1, ry: t.rot, c: mossy });
+      if (!t.outer) for (let k = 0; k < 4; k++) {
+        const a = t.rot + k * Math.PI / 2, [x, z] = at(Math.cos(k * Math.PI / 2) * 0.32 * s, Math.sin(k * Math.PI / 2) * 0.32 * s);
+        roots.push({ x, y: 0, z, sx: s * 0.9, sy: 0.75 * s, sz: s * 0.9, rx: 0.9, ry: -a + Math.PI / 2, c: mossy });
+      }
+      const autumn = t.kind === 'autumn', dark = autumn ? AUT_COLS[Math.floor(t.v * 3)] : OAK_COLS[Math.floor(t.v * 4)], light = autumn ? new THREE.Color('#f2c15a') : SUNLIT;
+      [[0, 4.6, 0, 1.75, 0], [1.1, 4.25, 0.5, 1.35, 0.1], [-1.0, 4.35, -0.6, 1.4, 0.1], [0.4, 4.3, -1.1, 1.25, 0.15], [-0.5, 4.2, 1.0, 1.3, 0.15], [0.3, 5.5, 0.2, 1.3, 0.6], [-0.4, 6.1, -0.3, 0.95, 0.9]].forEach(([dx, y, dz, r, k]) => {
         const [x, z] = at(dx * s, dz * s);
-        blobs.push({ x, y: y * s, z, sx: r * s, sy: r * s * 0.9, sz: r * s, ry: t.rot + dx, c });
+        blobs.push({ x, y: y * s, z, sx: r * s, sy: r * s * 0.75, sz: r * s, ry: t.rot + dx, c: lerpCol(dark, light, k * (0.6 + t.v * 0.4)) });
       });
     }
   }
   WORLD.add(instanced(GEO.trunk, MAT.bark, trunks, true));
+  if (roots.length) WORLD.add(instanced(GEO.trunk, MAT.bark, roots, true));
   WORLD.add(instanced(GEO.blob, MAT.leaf, blobs, true));
   WORLD.add(instanced(GEO.cone, MAT.cone, cones, true));
   const bushB = [], berries = [];
@@ -1026,11 +1088,23 @@ function buildWorld3D(baked) {
   }
   const wt = [];
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (W.G[z * MW + x] === 2) wt.push({ x: x + .5, y: 0.02, z: z + .5, sx: 1, sy: 1, sz: 1 });
-  if (wt.length) WORLD.add(instanced(GEO.tile, MAT.water, wt, false));
+  if (wt.length) {
+    WORLD.add(instanced(GEO.tile, MAT.glint, wt.map(w => ({ ...w, y: 0.012 })), false));
+    WORLD.add(instanced(GEO.tile, MAT.water, wt, false));
+    const pads = [], blossoms = [];
+    wt.forEach((w, i) => {
+      if (hash(Math.floor(w.x), Math.floor(w.z) * 7) > 0.16) return;
+      const x = w.x + (hash(i, 3) - .5) * 0.6, z = w.z + (hash(i, 9) - .5) * 0.6, s = 0.18 + hash(i, 5) * 0.14;
+      pads.push({ x, y: 0.03, z, sx: s, sy: s, sz: s, rx: -Math.PI / 2, c: new THREE.Color(hash(i, 2) > .5 ? '#5a9a3c' : '#6fae46') });
+      if (hash(i, 7) > 0.6) blossoms.push({ x, y: 0.07, z, sx: 0.06, sy: 0.05, sz: 0.06, c: new THREE.Color(hash(i, 4) > .5 ? '#f4a7c8' : '#ffffff') });
+    });
+    if (pads.length) WORLD.add(instanced(new THREE.CircleGeometry(1, 9, 0.4, Math.PI * 2 - 0.4), MAT.pad, pads, false));
+    if (blossoms.length) WORLD.add(instanced(GEO.ico0, new THREE.MeshBasicMaterial({ color: 0xffffff }), blossoms, false));
+  }
   ELDER3D = buildElder(); WORLD.add(ELDER3D.group);
-  buildPalace(); buildVillage();
+  buildPalace(); buildVillage(); buildFalls();
   MINI = baked.mini;
-  for (const t of W.trees) addObs(t.x, t.z, (t.kind === 'pine' ? 0.22 : 0.27) * t.s, 'tree', 2.4 * t.s);
+  for (const t of W.trees) addObs(t.x, t.z, (t.kind === 'pine' ? 0.3 : 0.42) * t.s, 'tree', 4.5 * t.s);
   for (const b of W.bushes) addObs(b.x, b.z, 0.48 * b.s, 'bush', 0.6);
   for (const r of W.rocks) addObs(r.x, r.z, 0.4 * r.s, 'rock', 0.5);
   addObs(W.elder.x, W.elder.z, 1.0, 'elder', 6);
@@ -1114,7 +1188,42 @@ function buildPalace() {
   WALLS.push({ minx: PAL.x - 4.5, maxx: PAL.x + 4.5, minz: PAL.z - 2.5, maxz: PAL.z + 2.5, h: 9 });
   const pl = new THREE.PointLight(0xd9ccff, 1.2, 10, 2); pl.position.set(PAL.x, 3, PAL.z + 4.5); WORLD.add(pl);
 }
+const FALL_TEX = (() => {
+  const c = mk(16, 48), g = c.getContext('2d');
+  for (let x = 0; x < 16; x++) for (let y = 0; y < 48; y++) {
+    const v = hash(x, Math.floor((y + x * 7) / 3));
+    g.fillStyle = v > 0.7 ? 'rgba(255,255,255,0.95)' : v > 0.35 ? 'rgba(190,230,250,0.8)' : 'rgba(120,190,230,0.55)';
+    g.fillRect(x, y, 1, 1);
+  }
+  return tex(c, true);
+})();
+const FALL_MAT = new THREE.MeshBasicMaterial({ map: FALL_TEX, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+const MOSS_ROCK = new THREE.MeshPhongMaterial({ flatShading: true, shininess: 0, specular: 0x000000 });
+function buildFalls() {
+  for (const fl of W.falls) {
+    const g = new THREE.Group(); g.position.set(fl.x, 0, fl.z); g.rotation.y = fl.ang; WORLD.add(g);
+    const rocks = [], R = mulberry32(Math.floor(fl.x * 31 + fl.z));
+    const tier = (n, y, r, ring, h) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 1.6 + 0.8 + R() * 0.3; rocks.push({ x: Math.cos(a) * ring, y, z: Math.sin(a) * ring - 0.3, sx: r, sy: r * h, sz: r, ry: R() * 6, c: new THREE.Color(R() > .5 ? '#6f7a6a' : '#5f6a5c') }); } };
+    tier(7, 0.45, 0.85, 1.1, 0.8); tier(5, 1.5, 0.75, 0.8, 0.9); tier(4, 2.5, 0.6, 0.55, 0.9);
+    rocks.push({ x: 0, y: 3.1, z: -0.5, sx: 0.8, sy: 0.5, sz: 0.7, c: new THREE.Color('#6f7a6a') });
+    const moss = rocks.filter((_, i) => i % 2 === 0).map(r => ({ x: r.x, y: r.y + r.sy * 0.75, z: r.z, sx: r.sx * 0.8, sy: r.sy * 0.3, sz: r.sz * 0.8, c: new THREE.Color(R() > .5 ? '#5f9a3a' : '#7cb04a') }));
+    g.add(instanced(GEO.rock, MOSS_ROCK, rocks, true)); g.add(instanced(GEO.blob, MAT.leaf, moss, false));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), FALL_MAT); water.position.set(0, 1.6, 0.55); g.add(water);
+    const foam = glowSprite(0xffffff, 1.6, 0.45); foam.position.set(0, 0.15, 0.9); g.add(foam);
+    fl.base = new THREE.Vector3(fl.x + Math.sin(fl.ang) * 0.9, 0.1, fl.z + Math.cos(fl.ang) * 0.9);
+    addObs(fl.x, fl.z, 1.35, 'rock', 3.4);
+  }
+}
 function buildVillage() {
+  // stone garden fountain
+  const [ftx, ftz] = SPOTS.fountain, ft = new THREE.Group(); ft.position.set(ftx, 0, ftz); WORLD.add(ft);
+  const sand = flat('#c9a46a');
+  addMesh(ft, CYL(1.0, 1.1, 0.4, 14), sand, 0, 0.2, 0);
+  addMesh(ft, CYL(0.86, 0.86, 0.05, 14), new THREE.MeshPhongMaterial({ color: 0x3d8fb0, shininess: 90, specular: 0xffffff }), 0, 0.38, 0, { shadow: false });
+  addMesh(ft, CYL(0.14, 0.2, 1.1, 8), sand, 0, 0.75, 0);
+  addMesh(ft, CYL(0.45, 0.2, 0.22, 12), sand, 0, 1.3, 0);
+  addMesh(ft, CYL(0.07, 0.1, 0.35, 6), sand, 0, 1.55, 0);
+  addObs(ftx, ftz, 1.1, 'fountain', 1.8);
   // Bram's forge
   const [fx, fz] = SPOTS.forge, fg = new THREE.Group(); fg.position.set(fx, 0, fz); fg.rotation.y = Math.PI / 2; WORLD.add(fg);
   addMesh(fg, BOX(1.4, 1.0, 1.0), MAT.stoneGrey, 0, 0.5, 0);
@@ -1348,7 +1457,7 @@ function newGame(sd) {
   player = { x: W.sx + 0.5, z: W.sy + 0.5, hp: 5, maxHp: 5, energy: 100, stamina: 100, running: false, winded: false, flying: false, flyH: 0, kx: 0, kz: 0, inv: 0, castCd: 0, castT: 0, swingT: 0, swingCd: 0, swingHit: false, walkT: 0, moving: false, flapT: 0, face: 0, safe: null };
   player.safe = { x: player.x, z: player.z };
   rebuildPlayer();
-  yaw = 0.35; pitch = viewMode === 'fp' ? 0.05 : -0.42;
+  yaw = 0.35; pitch = viewMode === 'fp' ? 0.05 : -0.32;
   petals = W.petalTiles.map((t, i) => {
     const obj = new THREE.Group(); obj.position.set(t.x + 0.5, 0, t.y + 0.5);
     const glow = glowSprite(0xd2c3ff, 0.9, 0.7); glow.position.y = 0.55;
@@ -1551,7 +1660,7 @@ function pause() {
 }
 function resume() { play(resumeState); }
 function startFresh() { newGame((Math.random() * 4294967296) >>> 0); resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); }
-$('btnStart').onclick = () => { viewMode = 'tp'; pitch = -0.42; resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); };
+$('btnStart').onclick = () => { viewMode = 'tp'; pitch = -0.32; resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); };
 $('btnResume').onclick = resume;
 $('btnNewP').onclick = startFresh;
 $('btnRetry').onclick = () => { newGame(seed); resumeState = 'play'; play(); };
@@ -1884,6 +1993,8 @@ function update(dt) {
   const q = npc('queen');
   if (q && Math.random() < dt * 8) spawnP(q.x + (Math.random() - .5) * 0.8, q.flyH + 0.4 + Math.random() * 1.2, q.z + (Math.random() - .5) * 0.8, 0, 0.3, 0, 1.2, Math.random() < .5 ? '#ffe08a' : '#ffffff');
   if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (Math.random() < dt * 4) spawnP(SPOTS.forge[0] + (Math.random() - .5) * 0.6, 1.1, SPOTS.forge[1] + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.2, (Math.random() - .5) * 0.3, 1, '#ffb060', 0.6); }
+  for (const fl of W.falls) if (fl.base && Math.random() < dt * 14) spawnP(fl.base.x + (Math.random() - .5) * 0.7, 0.15, fl.base.z + (Math.random() - .5) * 0.5, (Math.random() - .5) * 0.6, 0.9 + Math.random(), (Math.random() - .5) * 0.6, 0.9, '#e2f6ff', 1.2);
+  { const [ftx, ftz] = SPOTS.fountain; if (Math.random() < dt * 22) spawnP(ftx + (Math.random() - .5) * 0.06, 1.75, ftz + (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.9, 1.2 + Math.random() * 0.4, (Math.random() - .5) * 0.9, 0.9, '#bfe6ff', 3.2); }
   updateParticles(dt);
   updateAmbient(dt);
   updateVisuals(dt);
@@ -2069,7 +2180,7 @@ function updateVisuals(dt) {
   const n = gotCount();
   ELDER3D.runes.forEach((r, i) => r.material.color.setHex(W.elder.bloom || i < n ? 0xe6dcff : 0x2b2219));
   ELDER3D.aura.material.opacity = W.elder.bloom ? 0.35 : n === 12 ? 0.25 + Math.sin(time * 3) * 0.1 : 0;
-  MAT.water.map.offset.set(time * 0.03, time * 0.05);
+  MAT.water.map.offset.set(time * 0.03, time * 0.05); FALL_TEX.offset.y = time * 1.4;
   MAT.water.opacity = 0.6 + Math.sin(time * 1.3) * 0.25;
   const q = npc('queen'); if (q && q.aura) q.aura.material.opacity = 0.3 + Math.sin(time * 2) * 0.08;
   // camera
@@ -2094,7 +2205,7 @@ function updateVisuals(dt) {
     camera.lookAt(head.clone().add(right));
   }
   if (shake > 0) { camera.position.x += (Math.random() - .5) * 0.06; camera.position.y += (Math.random() - .5) * 0.06; }
-  SKY.position.copy(camera.position);
+  SKY.position.copy(camera.position); CLOUDS.position.copy(camera.position); CLOUDS.rotation.y = time * 0.004; updateShafts(p.x, p.z);
   SUN_SPRITE.position.copy(camera.position).addScaledVector(SUN_DIR, 250);
   sun.position.set(p.x + SUN_OFF.x, SUN_OFF.y, p.z + SUN_OFF.z); sun.target.position.set(p.x, 0, p.z);
   crystalWorld(V3); STAFF_LIGHT.position.copy(V3); STAFF_LIGHT.intensity = 0.8 + glowA * 1.5;
