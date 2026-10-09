@@ -131,6 +131,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 <div id="stage"><canvas id="view" aria-label="Fernlight Hollow 3D game view"></canvas><canvas id="hud"></canvas><div id="tags"></div></div>
 
 <div id="bar">
+  <button class="icon" id="btnStyle" aria-label="Switch between pixel and smooth graphics">Pixel</button>
   <button class="icon" id="btnView" aria-label="Switch camera view">1st</button>
   <button class="icon" id="btnPause" aria-label="Pause">II</button>
   <button class="icon" id="btnSound" aria-label="Sound" aria-pressed="true">&#9835;</button>
@@ -175,6 +176,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
       <dt><kbd>Space</kbd> <kbd>Shift</kbd> hold</dt><dd>Fly over water and bushes. Thornlings can't reach you up there, but your wings tire.</dd>
       <dt><kbd>B</kbd> <kbd>1</kbd>-<kbd>5</kbd></dt><dd>Open your bag, or eat one of Rowan's dishes straight away</dd>
       <dt><kbd>V</kbd></dt><dd>Switch between first-person and third-person view</dd>
+      <dt><kbd>G</kbd></dt><dd>Switch between pixel and smooth graphics</dd>
       <dt><kbd>Esc</kbd></dt><dd>Pause and free the mouse</dd>
     </dl>
     <p class="touch-note quiet">Drag the left circle to walk and drag anywhere else to look. Tap Talk near a fairy, Cast to throw a spark, hold Fly to take off, and tap View to switch cameras.</p>
@@ -198,7 +200,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
     <p class="eyebrow">Paused</p>
     <h2>Resting on a mossy log</h2>
     <p id="pauseInfo">&nbsp;</p>
-    <div class="row"><button class="go" id="btnResume">Resume</button><button class="go alt" id="btnNewP">New hollow</button></div>
+    <div class="row"><button class="go" id="btnResume">Resume</button><button class="go alt" id="btnStyleP">Switch to smooth graphics</button><button class="go alt" id="btnNewP">New hollow</button></div>
   </div>
 </section>
 
@@ -748,6 +750,30 @@ function setupPixelTarget(w, h) {
   PIX_RT.depthTexture.type = THREE.UnsignedIntType;
   POST_MAT.uniforms.tColor.value = PIX_RT.texture; POST_MAT.uniforms.tDepth.value = PIX_RT.depthTexture;
   POST_MAT.uniforms.res.value.set(w, h);
+}
+// Graphics style: 'pixel' (pixel-art pass) or 'smooth' (full resolution, soft textures and shadows)
+let STYLE = 'pixel';
+try { if (localStorage.getItem('fh-style') === 'smooth') STYLE = 'smooth'; } catch (e) {}
+function applyTextureStyle() {
+  const smooth = STYLE === 'smooth', seen = new Set(), groundTex = WORLD && WORLD.userData.groundTex;
+  scene.traverse(o => {
+    if (!o.material || o.isSprite) return;
+    for (const m of [].concat(o.material)) {
+      const t = m.map; if (!t || seen.has(t)) continue; seen.add(t);
+      t.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+      t.minFilter = smooth || t === groundTex ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter;
+      t.generateMipmaps = t.minFilter !== THREE.NearestFilter; t.needsUpdate = true;
+    }
+  });
+}
+function setStyle(s) {
+  STYLE = s; try { localStorage.setItem('fh-style', s); } catch (e) {}
+  renderer.shadowMap.type = s === 'smooth' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+  scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  applyTextureStyle(); resize();
+  const label = s === 'smooth' ? 'Smooth' : 'Pixel';
+  $('btnStyle').textContent = label;
+  $('btnStyleP').textContent = s === 'smooth' ? 'Switch to pixel graphics' : 'Switch to smooth graphics';
 }
 function renderPixel() {
   POST_MAT.uniforms.near.value = camera.near; POST_MAT.uniforms.far.value = camera.far;
@@ -1545,6 +1571,7 @@ function newGame(sd) {
   for (const l of leaves) l.y = -100;
   runTime = 0; calmed = 0; elderToastT = 0; respawnT = 40;
   updateObjective();
+  applyTextureStyle();
 }
 const gotCount = () => petals.filter(p => p.got).length;
 
@@ -1606,6 +1633,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (playing()) pause(); else if (state === 'paused' && e.code === 'KeyP') resume(); return; }
   if (!playing()) return;
   if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) { toggleView(); return; }
+  if (e.code === 'KeyG' && !e.repeat) { setStyle(STYLE === 'pixel' ? 'smooth' : 'pixel'); toast(STYLE === 'smooth' ? 'Smooth graphics' : 'Pixel graphics', 1200); return; }
   if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); tryTalk(); return; }
   if (e.code === 'KeyR' && !e.repeat) { swingQueued = true; return; }
   if (e.code === 'KeyB' && !e.repeat) { openBag(); return; }
@@ -1743,6 +1771,8 @@ $('btnNewW').onclick = startFresh;
 $('btnStay').onclick = () => { resumeState = 'wander'; play('wander'); };
 $('btnView').onclick = () => { if (playing() || state === 'paused') toggleView(); };
 $('btnPause').onclick = () => { if (playing()) pause(); else if (state === 'paused') resume(); };
+$('btnStyle').onclick = () => setStyle(STYLE === 'pixel' ? 'smooth' : 'pixel');
+$('btnStyleP').onclick = () => setStyle(STYLE === 'pixel' ? 'smooth' : 'pixel');
 $('btnSound').onclick = () => { soundOn = !soundOn; $('btnSound').setAttribute('aria-pressed', String(soundOn)); ensureAudio(); };
 $('shopClose').onclick = () => closeShop();
 
@@ -2481,12 +2511,17 @@ function renderPortraits() {
 /* ---------- loop / resize / boot ---------- */
 function resize() {
   // one art pixel is about a 340th of the screen height, like the reference paintings
-  const w = window.innerWidth, h = window.innerHeight;
-  const P = clamp(Math.round(h / 340), 2, 5), lw = Math.ceil(w / P), lh = Math.ceil(h / P);
-  renderer.setPixelRatio(1);
-  renderer.setSize(lw, lh, false);
-  for (const c of [view, hud]) { c.style.width = lw * P + 'px'; c.style.height = lh * P + 'px'; }
-  setupPixelTarget(lw, lh);
+  const w = window.innerWidth, h = window.innerHeight, smooth = STYLE === 'smooth';
+  const P = smooth ? 2 : clamp(Math.round(h / 340), 2, 5), lw = Math.ceil(w / P), lh = Math.ceil(h / P);
+  if (smooth) {
+    renderer.setPixelRatio(Math.min((window.devicePixelRatio || 1) * 1.5, 2.5)); renderer.setSize(w, h, false);
+    view.style.width = w + 'px'; view.style.height = h + 'px'; view.style.imageRendering = 'auto';
+  } else {
+    renderer.setPixelRatio(1); renderer.setSize(lw, lh, false);
+    view.style.width = lw * P + 'px'; view.style.height = lh * P + 'px'; view.style.imageRendering = '';
+    setupPixelTarget(lw, lh);
+  }
+  hud.style.width = lw * P + 'px'; hud.style.height = lh * P + 'px';
   camera.aspect = w / h; camera.updateProjectionMatrix();
   HSCALE = P; HVW = lw; HVH = lh;
   hud.width = HVW; hud.height = HVH; hctx.imageSmoothingEnabled = false;
@@ -2496,7 +2531,7 @@ function loop(ts) {
   const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
   lastTs = ts;
   if (state !== 'paused') update(dt);
-  renderPixel();
+  if (STYLE === 'smooth') renderer.render(scene, camera); else renderPixel();
   drawHUD(); updateTags();
   $('obj').hidden = state === 'title' || state === 'shop';
   if (!playing()) { $('prompt').hidden = true; $('tTalk').hidden = true; }
@@ -2534,6 +2569,7 @@ function start(data) {
     newGame((Math.random() * 4294967296) >>> 0);
     state = 'title'; showOverlay('ovTitle');
   }
+  setStyle(STYLE);
   requestAnimationFrame(loop);
 }
 const hot = window.claude && window.claude.hot;
