@@ -92,6 +92,9 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 .item p{font-size:14px !important;color:var(--muted);margin-top:4px !important}
 .cost{font:10px/1.4 var(--font-label);color:var(--gold);letter-spacing:.04em;margin-top:6px;display:block}
 .done{font:11px/1 var(--font-label);color:var(--glow);letter-spacing:.06em}
+.pix{width:28px;height:28px;image-rendering:pixelated;vertical-align:middle;margin-right:8px}
+.pix.sm{width:18px;height:18px;margin-right:4px}
+.have{font:10px/1 var(--font-label);color:var(--muted);margin-left:6px;letter-spacing:.04em}
 .mainq{background:#1c2a1e;border:2px solid var(--ink);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .mainq span{font:10px/1 var(--font-label);color:var(--gold);letter-spacing:.06em}
 .fashion{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
@@ -139,7 +142,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
   <div id="tbtns">
-    <button id="tTalk" aria-label="Talk" hidden>Talk</button><button id="tSword" aria-label="Swing sword" hidden>Sword</button>
+    <button id="tBag" aria-label="Open bag">Bag</button><button id="tTalk" aria-label="Talk" hidden>Talk</button><button id="tSword" aria-label="Swing sword" hidden>Sword</button>
     <button id="tFly" aria-label="Fly (hold)">Fly</button><button id="tCast" aria-label="Cast">Cast</button>
     <button id="tView" aria-label="Switch camera view">View</button><button id="tRun" aria-label="Run (hold)">Run</button>
   </div>
@@ -170,6 +173,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
       <dt><kbd>Right-click</kbd> <kbd>R</kbd></dt><dd>Swing your sword, once Bram has forged one</dd>
       <dt><kbd>Ctrl</kbd> hold</dt><dd>Run fast for a few seconds. The orange bar shows how much breath you have left.</dd>
       <dt><kbd>Space</kbd> <kbd>Shift</kbd> hold</dt><dd>Fly over water and bushes. Thornlings can't reach you up there, but your wings tire.</dd>
+      <dt><kbd>B</kbd> <kbd>1</kbd>-<kbd>5</kbd></dt><dd>Open your bag, or eat one of Rowan's dishes straight away</dd>
       <dt><kbd>V</kbd></dt><dd>Switch between first-person and third-person view</dd>
       <dt><kbd>Esc</kbd></dt><dd>Pause and free the mouse</dd>
     </dl>
@@ -414,6 +418,7 @@ function drawChar(cfg, dir, frame, flap) {
     [10, 13, 16, 19, 22].forEach(x => { set(x, 2, P.y); set(x, 1, P.y); });
     set(16, 0, P.y); set(16, 3, '#ff8ab8'); set(13, 3, '#8fd3ff'); set(19, 3, '#8fd3ff');
   }
+  if (cfg.chef) { ell(side ? 17 : 16, 1.8, 6.2, 3, '#ffffff'); rect(side ? 12 : 11, 3, side ? 22 : 21, 5, '#f4f0e6'); }
   if (cfg.acc === 'flowers') { const fc = ['#f29fc4', '#ffffff', '#ffd86a', '#b9a3ff']; for (let x = 8; x <= 24; x++) set(x, 5 - (x === 8 || x === 24 ? -1 : 0), x % 3 === 0 ? fc[(x / 3) % 4 | 0] : '#4c9a3f'); }
   if (cfg.acc === 'circlet') { for (let x = 8; x <= 24; x++) set(x, 7, P.y); if (front) { rect(15, 6, 16, 8, '#fff4c8'); set(15, 6, '#ffffff'); } }
   // held items: right hand holds the item, left hand the sword
@@ -431,6 +436,7 @@ function drawChar(cfg, dir, frame, flap) {
   else if (cfg.item === 'spear') { rect(hx2, 3, hx2, 42, '#7a5232'); rect(hx2 - 1, 2, hx2 + 1, 4, '#d7dde4'); set(hx2, 0, '#ffffff'); set(hx2, 1, '#d7dde4'); rect(hx2 - 1, 6, hx2 + 1, 7, '#6f8fb8'); }
   else if (cfg.item === 'lantern') { rect(hx2, hy2 + 1, hx2, hy2 + 2, '#3a3d44'); rect(hx2 - 1, hy2 + 3, hx2 + 1, hy2 + 6, '#ffe7a8'); set(hx2, hy2 + 4, '#ffffff'); }
   else if (cfg.item === 'scepter') { rect(hx2, hy2 - 12, hx2, hy2 + 3, P.y); ell(hx2, hy2 - 14, 2.4, 2.4, '#fff2c0'); set(hx2, hy2 - 14, '#ffffff'); tip = [hx2 + OX, hy2 - 14]; }
+  else if (cfg.item === 'ladle') { rect(hx2, hy2 - 8, hx2, hy2 + 1, '#c8ccd2'); ell(hx2, hy2 - 9.5, 1.6, 1.3, '#aab0b8'); }
   else if (cfg.item === 'ribbon') { rect(hx2 - 1, hy2, hx2 + 1, hy2 + 2, '#f29fc4'); for (let i = 0; i < 5; i++) set(hx2 + 1, hy2 + 3 + i, '#ffd2e6'); }
   if (cfg.sword && !side) {
     const sx = Math.round(back ? cx + tw + 2 : cx - tw - 2), blade = cfg.sword === 'moon' ? '#bfe6ff' : '#d7dde4';
@@ -479,7 +485,7 @@ const V = (x, z) => [VILLAGE.x + x, VILLAGE.z + z];
 const SPOTS = {
   fennel: V(2.7, 5), board: V(3.8, 5.9),
   bram: V(-4.4, 1.6), forge: V(-6.1, 1.2), anvil: V(-5.1, 2.6),
-  lune: V(5.4, 1.6), stall: V(7, 1.4), fountain: V(4.2, -6.2),
+  lune: V(5.4, 1.6), stall: V(7, 1.4), fountain: V(4.2, -6.2), rowan: V(-2.4, 7.2), kitchen: V(-2.6, 8.8),
   queen: [PAL.x, PAL.z + 4.4],
   houses: [V(-6, -4.2), V(7, -4.2), V(-5.4, 7.4), V(6.4, 7.6)],
 };
@@ -620,7 +626,12 @@ function genWorld(sd) {
     const c = ecand[Math.floor(R() * ecand.length)];
     if (foes.every(f => Math.hypot(f.x - c.x, f.y - c.y) >= 6) && chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 2)) foes.push(c);
   }
-  return { seed: sd, falls, ponds, G, O, trees, bushes, rocks, deco, cx, cy, sx, sy, petalTiles: chosen, shardTiles: shards, foeTiles: foes, ecand, nzG, elder: { x: cx + 0.5, z: cy + 0.1, bloom: false } };
+  const forage = [], FT = ['berries', 'berries', 'mushrooms', 'mushrooms', 'herbs', 'herbs', 'acorns', 'acorns', 'honey'];
+  for (let guard = 0; forage.length < 120 && guard < 9000 && cand.length; guard++) {
+    const c = cand[Math.floor(R() * cand.length)];
+    if (forage.every(s => Math.hypot(s.x - c.x, s.y - c.y) >= 2.5) && shards.every(s => s.x !== c.x || s.y !== c.y)) forage.push({ x: c.x, y: c.y, type: FT[Math.floor(R() * FT.length)] });
+  }
+  return { seed: sd, forage, falls, ponds, G, O, trees, bushes, rocks, deco, cx, cy, sx, sy, petalTiles: chosen, shardTiles: shards, foeTiles: foes, ecand, nzG, elder: { x: cx + 0.5, z: cy + 0.1, bloom: false } };
 }
 
 /* ---------- ground texture + minimap ---------- */
@@ -995,7 +1006,7 @@ const LEAF_COLS = ['#e09a3a', '#c0702a', '#9cc452', '#f2c15a'].map(c => new THRE
 const leaves = Array.from({ length: LV.n }, (_, i) => ({ x: 0, y: -100, z: 0, ph: Math.random() * 6, c: LEAF_COLS[i % 4] }));
 
 /* ---------- build the 3D world ---------- */
-let WORLD = null, OBS = null, WALLS = [], MINI = null, ELDER3D = null, FORGE_LIGHT = null;
+let WORLD = null, OBS = null, WALLS = [], MINI = null, ELDER3D = null, FORGE_LIGHT = null, KITCHEN_POT = null;
 const dummy = new THREE.Object3D();
 function instanced(geo, mat, items, shadow) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
@@ -1260,6 +1271,19 @@ function buildVillage() {
   addMesh(bd, BOX(0.12, 0.14, 0.12), MAT.window, 0.62, 1.4, 0, { shadow: false });
   const bgl = glowSprite(0xffd890, 0.9, 0.7); bgl.position.set(0.62, 1.4, 0); bd.add(bgl);
   addObs(bx, bz, 0.55, 'board', 1.5);
+  // Rowan's kitchen: a bubbling cauldron, a counter with baskets of forage and a striped awning
+  const [kx, kz] = SPOTS.kitchen, kg = new THREE.Group(); kg.position.set(kx, 0, kz); WORLD.add(kg);
+  addMesh(kg, CYL(0.42, 0.34, 0.5, 12), MAT.iron, -0.7, 0.4, 0);
+  addMesh(kg, CYL(0.38, 0.38, 0.04, 12), new THREE.MeshBasicMaterial({ color: 0x8fd06a }), -0.7, 0.64, 0, { shadow: false });
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; addMesh(kg, BOX(0.06, 0.2, 0.06), MAT.iron, -0.7 + Math.cos(a) * 0.3, 0.1, Math.sin(a) * 0.3); }
+  const fire = glowSprite(0xff8a3a, 1.0, 0.8); fire.position.set(-0.7, 0.12, 0); kg.add(fire);
+  addMesh(kg, BOX(1.3, 0.6, 0.5), MAT.wood, 0.55, 0.3, 0.1);
+  addMesh(kg, BOX(1.4, 0.06, 0.6), flat('#c9a46a'), 0.55, 0.62, 0.1);
+  [['#d6455a', 0.2], ['#c84a3a', 0.55], ['#7fd08a', 0.9]].forEach(([c, x]) => { addMesh(kg, CYL(0.13, 0.1, 0.12, 8), flat('#a8834a'), x, 0.71, 0.1); addMesh(kg, new THREE.SphereGeometry(0.1, 6, 4), flat(c), x, 0.78, 0.1); });
+  for (const s of [-1, 1]) addMesh(kg, BOX(0.06, 1.6, 0.06), MAT.wood, 0.55 + s * 0.65, 0.8, 0.35);
+  addMesh(kg, BOX(1.5, 0.05, 0.8), new THREE.MeshLambertMaterial({ map: stripeTex('#d6455a', '#fff6e0') }), 0.55, 1.62, 0.15, { rx: 0.1 });
+  KITCHEN_POT = new THREE.Vector3(kx - 0.7, 0.7, kz);
+  addObs(kx - 0.7, kz, 0.5, 'pot', 0.8); addObs(kx + 0.55, kz + 0.1, 0.75, 'counter', 1.6);
   // mushroom cottages
   for (const [hx, hz] of SPOTS.houses) {
     const h = new THREE.Group(); h.position.set(hx, 0, hz); h.rotation.y = Math.atan2(VILLAGE.x - hx, VILLAGE.z - hz); WORLD.add(h);
@@ -1277,6 +1301,7 @@ const NPC_DEFS = [
   { id: 'fennel', name: 'Fennel', role: 'Tasks', color: '#f2cf5b', at: SPOTS.fennel, home: 'still', cfg: { skin: 'tan', hair: ['#a4492a', '#d0703f', '#6e2a17'], style: 'long', outfit: ['#d4a72c', '#f2cf5b', '#9a7417'], torso: 'satchel', wing: '#c9ffe6', item: 'lantern' } },
   { id: 'bram', name: 'Bram', role: 'Forgesmith', color: '#ff9a40', at: SPOTS.bram, home: 'still', face: -Math.PI / 2, cfg: { male: true, skin: 'deep', hair: ['#2a2220', '#4a3c36', '#151010'], style: 'short', beard: true, outfit: ['#4b4f57', '#6e7480', '#2c2f35'], torso: 'apron', wing: '#ffd9a0', item: 'hammer', scale: 1.12, eyes: '#1a1424' } },
   { id: 'lune', name: 'Lune', role: 'Fashion', color: '#f29fc4', at: SPOTS.lune, home: 'still', face: Math.PI / 2, cfg: { skin: 'peach', hair: ['#8f6ad1', '#b997ef', '#5e3f9a'], style: 'bun', outfit: ['#c4507a', '#ee8ab0', '#86304f'], wing: '#ffc8e0', item: 'ribbon' } },
+  { id: 'rowan', name: 'Rowan', role: 'Cook', color: '#ffb070', at: SPOTS.rowan, home: 'still', face: 0, cfg: { male: true, skin: 'tan', hair: ['#5a3a22', '#7a5232', '#3a2412'], style: 'short', outfit: ['#efe3c8', '#fff6e0', '#c9b89a'], torso: 'apron', chef: true, wing: '#fff0d0', item: 'ladle', eyes: '#3a2a1a' } },
   { id: 'queen', name: 'Queen Aurelia', role: 'Queen of All Fairies', color: '#f2c94c', at: SPOTS.queen, home: 'still', float: 0.32, cfg: { skin: 'brown', hair: ['#efe6d2', '#ffffff', '#c9bc9c'], style: 'long', outfit: ['#d8ccff', '#f6f2ff', '#8e7cd0'], torso: 'gown', gown: true, crown: true, wing: '#ffe08a', wingScale: 1.3, item: 'scepter', scale: 1.42, eyes: '#1a1424' } },
   { id: 'thorne', name: 'Thorne', role: 'Palace guard', color: '#a8c4e6', at: [58, 14.8], home: 'still', cfg: { male: true, skin: 'fair', hair: ['#d8b45a', '#f2d98a', '#a8853a'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1 } },
   { id: 'ash', name: 'Ash', role: 'Palace guard', color: '#a8c4e6', at: [63, 14.8], home: 'still', cfg: { male: true, skin: 'brown', hair: ['#3a2618', '#5a3c26', '#20140c'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1, eyes: '#1a1424' } },
@@ -1369,11 +1394,13 @@ const SIDE_TASKS = [
   { id: 'forge', title: 'Have Bram forge you something', hint: 'His forge is on the west side of the village.', prog: () => [S.stats.forged, 1], reward: { glimmer: 3, cores: 1 } },
   { id: 'look', title: "Try a new look at Lune's stall", hint: 'Her stall is on the east side of the village.', prog: () => [S.stats.restyled, 1], reward: { glimmer: 2 } },
   { id: 'guards', title: 'Greet both palace guards', hint: 'Thorne and Ash stand beside the throne.', prog: () => [['thorne', 'ash'].filter(i => S.talked.has(i)).length, 2], reward: { glimmer: 3 } },
+  { id: 'forage', title: 'Gather 8 ingredients in the woods', hint: 'Berries, mushrooms, mint, acorns and honeycomb grow all over.', prog: () => [S.stats.foraged, 8], reward: { glimmer: 3 } },
+  { id: 'cook', title: "Cook a meal at Rowan's kitchen", hint: 'His kitchen is on the south side of the village.', prog: () => [S.stats.cooked, 1], reward: { glimmer: 3 } },
   { id: 'meet', title: 'Meet 4 villagers', hint: 'Moss, Briar, Dew, Hazel, Sorrel and Pell all live nearby.', prog: () => [['moss', 'briar', 'dew', 'hazel', 'sorrel', 'pell'].filter(i => S.talked.has(i)).length, 4], reward: { glimmer: 4 } },
 ];
 let S = null;
 function freshStory() {
-  return { stage: 0, glimmer: 0, cores: 0, items: new Set(), outfit: 'fern', acc: 'none', accOwned: new Set(['none']), wing: 'dew', claimed: new Set(), talked: new Set(), stats: { shards: 0, forged: 0, restyled: 0 }, guide: false };
+  return { stage: 0, glimmer: 0, cores: 0, items: new Set(), outfit: 'fern', acc: 'none', accOwned: new Set(['none']), wing: 'dew', claimed: new Set(), talked: new Set(), stats: { shards: 0, forged: 0, restyled: 0, cooked: 0, foraged: 0 }, ing: { berries: 0, mushrooms: 0, herbs: 0, acorns: 0, honey: 0, flour: 0 }, food: { tart: 0, stew: 0, cake: 0, biscuits: 0, tea: 0 }, guide: false };
 }
 const swordKind = () => S.items.has('moon') ? 'moon' : S.items.has('thorn') ? 'thorn' : null;
 function playerCfg() {
@@ -1438,9 +1465,9 @@ function makeShard() {
 }
 let state = 'title', time = 0, runTime = 0, shake = 0, seed = 0, calmed = 0, elderToastT = 0, lastTs = 0, respawnT = 40;
 let viewMode = 'tp', yaw = 0, pitch = 0;
-let player, petals = [], enemies = [], pickups = [], projectiles = [], blooms = [], shards = [];
+let player, petals = [], enemies = [], pickups = [], projectiles = [], blooms = [], shards = [], forage = [];
 function clearDynamic() {
-  for (const o of [...petals, ...enemies, ...pickups, ...projectiles, ...blooms, ...shards]) if (o.obj) scene.remove(o.obj);
+  for (const o of [...petals, ...enemies, ...pickups, ...projectiles, ...blooms, ...shards, ...forage]) if (o.obj) scene.remove(o.obj);
   for (const n of NPCS) n.tag.remove();
   for (const p of P) p.t = p.life;
 }
@@ -1454,7 +1481,7 @@ function newGame(sd) {
   S = freshStory();
   W = genWorld(seed);
   buildWorld3D(bakeGround());
-  player = { x: W.sx + 0.5, z: W.sy + 0.5, hp: 5, maxHp: 5, energy: 100, stamina: 100, running: false, winded: false, flying: false, flyH: 0, kx: 0, kz: 0, inv: 0, castCd: 0, castT: 0, swingT: 0, swingCd: 0, swingHit: false, walkT: 0, moving: false, flapT: 0, face: 0, safe: null };
+  player = { x: W.sx + 0.5, z: W.sy + 0.5, hp: 5, maxHp: 5, energy: 100, stamina: 100, running: false, buffs: { fly: 0, run: 0, regen: 0 }, regenT: 0, winded: false, flying: false, flyH: 0, kx: 0, kz: 0, inv: 0, castCd: 0, castT: 0, swingT: 0, swingCd: 0, swingHit: false, walkT: 0, moving: false, flapT: 0, face: 0, safe: null };
   player.safe = { x: player.x, z: player.z };
   rebuildPlayer();
   yaw = 0.35; pitch = viewMode === 'fp' ? 0.05 : -0.32;
@@ -1467,6 +1494,7 @@ function newGame(sd) {
     return { x: t.x + 0.5, z: t.y + 0.5, got: false, ph: i * 0.7, obj, spr, glow };
   });
   shards = W.shardTiles.map((t, i) => { const obj = makeShard(); obj.position.set(t.x + 0.5, 0, t.y + 0.5); obj.rotation.y = i; scene.add(obj); return { x: t.x + 0.5, z: t.y + 0.5, got: false, obj }; });
+  forage = W.forage.map((f, i) => { const obj = pixelSprite(ING[f.type].icon, 0.3), x = f.x + 0.3 + hash(i, 1) * 0.4, z = f.y + 0.3 + hash(i, 2) * 0.4; obj.position.set(x, 0.22, z); scene.add(obj); return { x, z, type: f.type, got: false, back: 0, obj }; });
   enemies = W.foeTiles.map(t => spawnEnemy(t.x, t.y));
   pickups = []; projectiles = []; blooms = [];
   spawnNPCs();
@@ -1537,6 +1565,8 @@ addEventListener('keydown', e => {
   if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) { toggleView(); return; }
   if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); tryTalk(); return; }
   if (e.code === 'KeyR' && !e.repeat) { swingQueued = true; return; }
+  if (e.code === 'KeyB' && !e.repeat) { openBag(); return; }
+  if (/^Digit[1-5]$/.test(e.code) && !e.repeat) { eat(DISHES[+e.code.slice(5) - 1].id); return; }
   if (GAME_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -1602,6 +1632,7 @@ function readInput() {
   $('tView').addEventListener('pointerdown', e => { e.preventDefault(); if (playing()) toggleView(); });
   $('tSword').addEventListener('pointerdown', e => { e.preventDefault(); if (playing()) swingQueued = true; });
   $('tTalk').addEventListener('pointerdown', e => { e.preventDefault(); if (playing()) tryTalk(); });
+  $('tBag').addEventListener('pointerdown', e => { e.preventDefault(); if (playing()) openBag(); });
 })();
 function toggleView() {
   viewMode = viewMode === 'fp' ? 'tp' : 'fp';
@@ -1729,6 +1760,7 @@ function tryTalk() {
   if (id === 'fennel') talkFennel();
   else if (id === 'bram') talkBram();
   else if (id === 'lune') talkLune();
+  else if (id === 'rowan') talkRowan();
   else if (id === 'queen') talkQueen();
   else {
     const lines = VILLAGER_LINES[id];
@@ -1800,7 +1832,7 @@ function finishGame() {
 // shop panels
 function wallet() { $('shopWallet').innerHTML = `<span>Glimmer <b>${S.glimmer}</b></span><span>Thorn cores <b>${S.cores}</b></span><span>Hearts <b>${player.hp}/${player.maxHp}</b></span>`; }
 function openShop(eyebrow, title, render) {
-  $('dlg').hidden = true; state = 'shop';
+  $('dlg').hidden = true; state = 'shop'; if (locked()) document.exitPointerLock();
   $('shopEyebrow').textContent = eyebrow; $('shopTitle').textContent = title;
   shopRender = render; render(); wallet(); showOverlay('ovShop');
 }
@@ -1894,6 +1926,100 @@ function drawFashionPreview() {
     c.width = SW; c.height = SH;
     c.getContext('2d').drawImage(drawChar(cfg, dir, 0, 0).c, 0, 0);
   }
+}
+
+/* ---------- food and ingredients (Rowan's kitchen) ---------- */
+const ING = {
+  berries: { name: 'Wild berries', icon: spriteRows(['...g...', '..g.g..', '.rr.bb.', 'rRrbBbb', 'rrrbbbb', '.rr.bb.', '.......'], { r: '#d6455a', R: '#ff9aa8', b: '#4a5ad0', B: '#9aa8ff', g: '#4c9a3f' }) },
+  mushrooms: { name: 'Forest mushrooms', icon: spriteRows(['.......', '.RRRRR.', 'RwRRwRR', 'RRRRRRR', '..sSs..', '..sss..', '..sss..'], { R: '#c84a3a', w: '#fbe9d8', s: '#efe0c4', S: '#cbb89a' }) },
+  herbs: { name: 'Mint leaves', icon: spriteRows(['...G...', '..GgG..', '.GgGgG.', 'GgGgGgG', '.GgGgG.', '...d...', '...d...'], { G: '#7fd08a', g: '#3f9a4a', d: '#2f6a33' }) },
+  acorns: { name: 'Acorns', icon: spriteRows(['..bbb..', '.bBbBb.', '.bbbbb.', '.aAaAa.', '.aaaaa.', '..aaa..', '...a...'], { b: '#6a4a2a', B: '#8a6a3a', a: '#b07a3a', A: '#d09a5a' }) },
+  honey: { name: 'Honeycomb', icon: spriteRows(['.ooooo.', 'oyYyYyo', 'oYyYyYo', 'oyYyYyo', 'oYyYyYo', '.ooooo.', '.......'], { o: '#8a5a1a', y: '#f2b630', Y: '#ffd86a' }) },
+  flour: { name: 'Acorn flour', icon: spriteRows(['..ttt..', '.twwwt.', 'twwwwwt', 'twwWwwt', 'twwwwwt', '.ttttt.', '.......'], { t: '#b8956a', w: '#f4ead2', W: '#ffffff' }) },
+};
+const DISHES = [
+  { id: 'tart', name: 'Berry Tart', desc: 'Restores 2 hearts.', needs: { berries: 2, flour: 1 }, price: 5, icon: spriteRows(['.......', '.rRrRr.', 'yrrrrry', 'yyyyyyy', '.yYyYy.', '.......', '.......'], { r: '#d6455a', R: '#ff9aa8', y: '#d8a050', Y: '#f0c070' }) },
+  { id: 'stew', name: 'Mushroom Stew', desc: 'Restores all your hearts.', needs: { mushrooms: 2, herbs: 1 }, price: 7, icon: spriteRows(['..s.s..', '.s.s...', 'wbbbbbw', 'wBgmgBw', '.wwwww.', '..www..', '.......'], { s: '#e8e8e8', b: '#8a5a3a', B: '#a0704a', g: '#4c9a3f', m: '#c84a3a', w: '#d8d8e0' }) },
+  { id: 'cake', name: 'Honey Cake', desc: 'For 60 seconds, flying uses half as much wing energy.', needs: { honey: 1, flour: 1 }, price: 6, icon: spriteRows(['...r...', '.ppppp.', 'pwwwwwp', 'yyyyyyy', 'yYyYyYy', 'yyyyyyy', '.......'], { r: '#d6455a', p: '#ffd2e6', w: '#ffffff', y: '#e0a85a', Y: '#f2c94c' }) },
+  { id: 'biscuits', name: 'Acorn Biscuits', desc: 'For 60 seconds, running uses half as much breath.', needs: { acorns: 2, honey: 1 }, price: 5, icon: spriteRows(['.......', '.aa.aa.', 'aAaaAaa', 'aaaaaaa', '.aa.aa.', '.......', '.......'], { a: '#c99050', A: '#e0b070' }) },
+  { id: 'tea', name: 'Mint Tea', desc: 'For 30 seconds, heals one heart every 6 seconds.', needs: { herbs: 2, honey: 1 }, price: 6, icon: spriteRows(['.s..s..', '..s..s.', 'wgggggw', 'wgGgggw', '.wwwww.', '.......', '.......'], { w: '#f4f0e6', g: '#7fd08a', G: '#c8f0c0', s: '#e8e8e8' }) },
+];
+const PANTRY = [
+  { name: 'Grind acorn flour', desc: 'Rowan grinds 2 acorns into 1 sack of acorn flour.', ing: { acorns: 2 }, gives: 'flour' },
+  { name: 'Buy acorn flour', desc: 'One sack from the pantry shelf.', glimmer: 2, gives: 'flour' },
+  { name: 'Buy honeycomb', desc: 'Sticky, golden and hard to find in the woods.', glimmer: 3, gives: 'honey' },
+  { name: 'Buy wild berries', desc: 'A handful picked this morning.', glimmer: 1, gives: 'berries' },
+];
+const ICON_URLS = new Map();
+const iconURL = c => { if (!ICON_URLS.has(c)) ICON_URLS.set(c, c.toDataURL()); return ICON_URLS.get(c); };
+const needText = n => Object.entries(n).map(([k, v]) => `${v} ${ING[k].name.toLowerCase()}`).join(' + ');
+const hasAll = n => Object.entries(n).every(([k, v]) => S.ing[k] >= v);
+function mkBtn(label, disabled, fn, alt) { const b = document.createElement('button'); b.type = 'button'; b.className = 'go small' + (alt ? ' alt' : ''); b.textContent = label; b.disabled = disabled; b.onclick = fn; return b; }
+function ingStrip() { const d = document.createElement('div'); d.className = 'wallet'; d.innerHTML = Object.keys(ING).map(k => `<span><img class="pix sm" src="${iconURL(ING[k].icon)}" alt="">${esc(ING[k].name)} <b>${S.ing[k]}</b></span>`).join(''); return d; }
+function sectionTitle(t) { const h = document.createElement('h3'); h.textContent = t; h.style.margin = '14px 0 8px'; return h; }
+function talkRowan() {
+  say(S.stats.cooked ? 'Back again? The pot is always bubbling for you.' : 'Smell that? Mushroom stew with a pinch of mint. Hungry?', [
+    { label: 'Show me the kitchen', fn: openKitchen },
+    { label: 'What can I cook with?', fn: () => say('Berries, mushrooms, mint and acorns grow all over the woods. Honeycomb is rarer, so look closely. Bring them here and I will cook. I can also grind acorns into flour, or sell you whatever you are missing.', [{ label: 'Show me the kitchen', fn: openKitchen }, { label: 'Goodbye', fn: closeDialog }]) },
+    { label: 'Goodbye', fn: closeDialog },
+  ]);
+}
+function openKitchen() {
+  openShop("Rowan's kitchen", 'Cook something good', function render() {
+    const body = $('shopBody'); body.innerHTML = '';
+    body.appendChild(ingStrip()); body.appendChild(sectionTitle('Cook'));
+    const list = document.createElement('div'); list.className = 'list';
+    for (const d of DISHES) {
+      const row = document.createElement('div'); row.className = 'item';
+      row.innerHTML = `<div><h3><img class="pix" src="${iconURL(d.icon)}" alt="">${esc(d.name)} <span class="have">in bag: ${S.food[d.id]}</span></h3><p>${esc(d.desc)}</p><span class="cost">Cook with ${esc(needText(d.needs))} &middot; or buy for ${d.price} glimmer</span></div>`;
+      const btns = document.createElement('div'); btns.className = 'row';
+      btns.append(
+        mkBtn('Cook', !hasAll(d.needs), () => { for (const [k, v] of Object.entries(d.needs)) S.ing[k] -= v; S.food[d.id]++; S.stats.cooked++; sfx('forge'); toast(`Rowan cooked you a ${d.name}.`); render(); wallet(); }),
+        mkBtn('Buy', S.glimmer < d.price, () => { S.glimmer -= d.price; S.food[d.id]++; sfx('shard'); toast(`You bought a ${d.name}.`); render(); wallet(); }, true));
+      row.appendChild(btns); list.appendChild(row);
+    }
+    body.appendChild(list); body.appendChild(sectionTitle('Pantry'));
+    const pl = document.createElement('div'); pl.className = 'list';
+    for (const it of PANTRY) {
+      const row = document.createElement('div'); row.className = 'item';
+      const cost = it.ing ? needText(it.ing) : `${it.glimmer} glimmer`;
+      row.innerHTML = `<div><h3><img class="pix" src="${iconURL(ING[it.gives].icon)}" alt="">${esc(it.name)}</h3><p>${esc(it.desc)}</p><span class="cost">${esc(cost)}</span></div>`;
+      row.appendChild(mkBtn(it.ing ? 'Grind' : 'Buy', it.ing ? !hasAll(it.ing) : S.glimmer < it.glimmer, () => {
+        if (it.ing) for (const [k, v] of Object.entries(it.ing)) S.ing[k] -= v; else S.glimmer -= it.glimmer;
+        S.ing[it.gives]++; sfx('shard'); render(); wallet();
+      }));
+      pl.appendChild(row);
+    }
+    body.appendChild(pl);
+  });
+}
+function openBag() {
+  if (playing()) resumeState = state;
+  openShop('Your bag', 'Food and ingredients', function render() {
+    const body = $('shopBody'); body.innerHTML = '';
+    body.appendChild(ingStrip()); body.appendChild(sectionTitle('Food'));
+    const list = document.createElement('div'); list.className = 'list';
+    DISHES.forEach((d, i) => {
+      const row = document.createElement('div'); row.className = 'item';
+      row.innerHTML = `<div><h3><img class="pix" src="${iconURL(d.icon)}" alt="">${esc(d.name)} <span class="have">&times;${S.food[d.id]}</span></h3><p>${esc(d.desc)} Press <kbd>${i + 1}</kbd> while exploring to eat it.</p></div>`;
+      row.appendChild(mkBtn('Eat', S.food[d.id] <= 0, () => { eat(d.id); render(); wallet(); }));
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  });
+}
+function eat(id) {
+  const p = player, d = DISHES.find(x => x.id === id);
+  if (S.food[id] <= 0) { toast(`You have no ${d.name}. Rowan can cook one for you.`); return; }
+  if ((id === 'tart' || id === 'stew') && p.hp >= p.maxHp) { toast('Your hearts are already full.'); return; }
+  S.food[id]--; sfx('heart');
+  if (id === 'tart') p.hp = Math.min(p.maxHp, p.hp + 2);
+  else if (id === 'stew') p.hp = p.maxHp;
+  else if (id === 'cake') p.buffs.fly = 60;
+  else if (id === 'biscuits') p.buffs.run = 60;
+  else if (id === 'tea') { p.buffs.regen = 30; p.regenT = 6; }
+  burst(p.x, 0.7 + p.flyH, p.z, 14, ['#ffd86a', '#ffffff', '#ff9aa8'], 1.4, { life: 0.6 });
+  toast(`You ate the ${d.name}. ${d.desc}`, 2600);
 }
 
 /* ---------- update ---------- */
@@ -1992,6 +2118,7 @@ function update(dt) {
   if (W.elder.bloom && Math.random() < dt * 30) spawnP(W.elder.x + (Math.random() - .5) * 6, 4 + Math.random() * 2, W.elder.z + (Math.random() - .5) * 6, 0.3, -0.5, 0.2, 5, Math.random() < .5 ? '#f4a7c8' : '#ffe1ef');
   const q = npc('queen');
   if (q && Math.random() < dt * 8) spawnP(q.x + (Math.random() - .5) * 0.8, q.flyH + 0.4 + Math.random() * 1.2, q.z + (Math.random() - .5) * 0.8, 0, 0.3, 0, 1.2, Math.random() < .5 ? '#ffe08a' : '#ffffff');
+  if (KITCHEN_POT && Math.random() < dt * 6) spawnP(KITCHEN_POT.x + (Math.random() - .5) * 0.4, 0.75, KITCHEN_POT.z + (Math.random() - .5) * 0.4, 0, 0.5, 0, 1.6, '#cfe8c0');
   if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (Math.random() < dt * 4) spawnP(SPOTS.forge[0] + (Math.random() - .5) * 0.6, 1.1, SPOTS.forge[1] + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.2, (Math.random() - .5) * 0.3, 1, '#ffb060', 0.6); }
   for (const fl of W.falls) if (fl.base && Math.random() < dt * 14) spawnP(fl.base.x + (Math.random() - .5) * 0.7, 0.15, fl.base.z + (Math.random() - .5) * 0.5, (Math.random() - .5) * 0.6, 0.9 + Math.random(), (Math.random() - .5) * 0.6, 0.9, '#e2f6ff', 1.2);
   { const [ftx, ftz] = SPOTS.fountain; if (Math.random() < dt * 22) spawnP(ftx + (Math.random() - .5) * 0.06, 1.75, ftz + (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.9, 1.2 + Math.random() * 0.4, (Math.random() - .5) * 0.9, 0.9, '#bfe6ff', 3.2); }
@@ -2017,14 +2144,14 @@ function updatePlayer(dt) {
       }
     }
   }
-  if (p.flying) p.energy = Math.max(0, p.energy - 30 * dt);
+  if (p.flying) p.energy = Math.max(0, p.energy - 30 * (p.buffs.fly > 0 ? 0.5 : 1) * dt);
   else p.energy = Math.min(100, p.energy + 24 * dt);
   p.flyH += ((p.flying ? 1.5 : 0) - p.flyH) * Math.min(1, dt * 5);
   // sprinting: a few seconds of breath that refills when you stop
   if (p.stamina <= 0) p.winded = true;
   if (p.winded && p.stamina > 30) p.winded = false;
   p.running = inp.run && !p.flying && p.flyH < 0.3 && len > 0.15 && !p.winded && p.stamina > 0;
-  if (p.running) p.stamina = Math.max(0, p.stamina - 33 * dt);
+  if (p.running) p.stamina = Math.max(0, p.stamina - 33 * (p.buffs.run > 0 ? 0.5 : 1) * dt);
   else p.stamina = Math.min(100, p.stamina + (inp.run ? 10 : 22) * dt);
   if (p.running && Math.random() < dt * 14) spawnP(p.x + (Math.random() - .5) * 0.3, 0.05, p.z + (Math.random() - .5) * 0.3, (Math.random() - .5) * 0.5, 0.4, (Math.random() - .5) * 0.5, 0.5, '#8d6a43');
   const spd = p.flying ? 4.8 : p.running ? 5.6 : 3.0;
@@ -2035,6 +2162,8 @@ function updatePlayer(dt) {
   if (viewMode === 'fp') p.face = yaw;
   else if (p.moving && p.swingT <= 0) p.face += angDiff(p.face, Math.atan2(-mx, -mz)) * Math.min(1, dt * 12);
   p.flapT += dt * (p.flying ? 22 : 5);
+  for (const k in p.buffs) p.buffs[k] = Math.max(0, p.buffs[k] - dt);
+  if (p.buffs.regen > 0) { p.regenT -= dt; if (p.regenT <= 0) { p.regenT = 6; if (p.hp < p.maxHp) { p.hp++; sfx('heart'); } } }
   p.inv -= dt; p.castCd -= dt; p.castT -= dt; p.swingCd -= dt;
   if (p.swingT > 0) { p.swingT -= dt; if (!p.swingHit && p.swingT < 0.25) { p.swingHit = true; resolveSwing(); } }
   if (inp.cast && p.castCd <= 0) { cast(); p.castCd = S.items.has('starcut') ? 0.22 : 0.32; }
@@ -2120,6 +2249,13 @@ function updatePickups(dt) {
     burst(s.x, 0.3, s.z, 14, ['#7fe6ff', '#ffffff', '#d9ccff'], 1.6, { life: 0.6 });
     toast(`+${amt} glimmer`, 1000);
   }
+  for (const f of forage) {
+    if (f.got) { f.back -= dt; if (f.back <= 0 && Math.hypot(f.x - p.x, f.z - p.z) > 10) { f.got = false; scene.add(f.obj); } continue; }
+    if (Math.hypot(f.x - p.x, f.z - p.z) > 0.7) continue;
+    f.got = true; f.back = 120; scene.remove(f.obj); S.ing[f.type]++; S.stats.foraged++; sfx('shard');
+    burst(f.x, 0.3, f.z, 8, ['#ffffff', '#ffd86a'], 1, { life: 0.4 });
+    toast(`+1 ${ING[f.type].name.toLowerCase()}`, 1000);
+  }
   for (const k of pickups) {
     k.t += dt;
     if (Math.hypot(k.x - p.x, k.z - p.z) > 0.6) continue;
@@ -2167,6 +2303,7 @@ function updateVisuals(dt) {
   VM.vm.visible = fpOn; VM.sv.visible = fpOn && !!swordKind();
   for (const pt of petals) if (!pt.got) { const y = 0.55 + Math.sin(time * 2.4 + pt.ph) * 0.08; pt.spr.position.y = y; pt.glow.position.y = y; pt.glow.material.opacity = 0.55 + Math.sin(time * 3 + pt.ph) * 0.2; }
   for (const s of shards) if (!s.got) s.obj.rotation.y += dt * 0.8;
+  for (const f of forage) if (!f.got) f.obj.position.y = 0.22 + Math.sin(time * 3 + f.x) * 0.04;
   for (const k of pickups) { k.obj.position.y = 0.3 + Math.sin(time * 4 + k.ph) * 0.05; k.obj.visible = !(k.type === 'heart' && k.t > 10 && Math.floor(k.t * 8) % 2); }
   for (const b of blooms) { b.t += dt; b.obj.scale.y = 0.45 * Math.min(1, b.t / 0.5); }
   for (const e of enemies) {
@@ -2256,6 +2393,7 @@ function drawHUD() {
   hctx.fillStyle = '#f4a55d'; hctx.fillRect(bx + 38, ry + 1, 3, 1); hctx.fillRect(bx + 38, ry + 3, 2, 1);
   hctx.drawImage(GLIM, 5, 42); drawText(String(S.glimmer), 13, 42, '#bff2ff');
   hctx.drawImage(CORE, 30, 42); drawText(String(S.cores), 38, 42, '#e6c8e6');
+  let bxp = 5; for (const [k, id] of [['fly', 'cake'], ['run', 'biscuits'], ['regen', 'tea']]) if (p.buffs[k] > 0) { hctx.drawImage(DISHES.find(d => d.id === id).icon, bxp, 51); drawText(String(Math.ceil(p.buffs[k])), bxp + 9, 52, '#ffe8a0'); bxp += 24; }
   if (playing()) {
     const cx = Math.floor(HVW / 2), cy = Math.floor(HVH / 2);
     hctx.fillStyle = 'rgba(18,12,8,0.7)'; hctx.fillRect(cx - 3, cy - 1, 7, 3); hctx.fillRect(cx - 1, cy - 3, 3, 7);
@@ -2280,7 +2418,7 @@ function drawHUD() {
   hctx.fillStyle = '#5b3a22'; hctx.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
   hctx.drawImage(MINI, mx, my, mw, mh);
   if (Math.floor(time * 2) % 2) { hctx.fillStyle = '#efe6ff'; for (const pt of petals) if (!pt.got) hctx.fillRect(mx + Math.floor(pt.x * s), my + Math.floor(pt.z * s), 1, 1); }
-  for (const n of NPCS) { if (['fennel', 'bram', 'lune', 'queen'].includes(n.def.id)) { hctx.fillStyle = n.def.color; hctx.fillRect(mx + Math.floor(n.x * s), my + Math.floor(n.z * s), 1, 1); } }
+  for (const n of NPCS) { if (['fennel', 'bram', 'lune', 'queen', 'rowan'].includes(n.def.id)) { hctx.fillStyle = n.def.color; hctx.fillRect(mx + Math.floor(n.x * s), my + Math.floor(n.z * s), 1, 1); } }
   const px = mx + Math.floor(p.x * s), py = my + Math.floor(p.z * s);
   hctx.fillStyle = '#ffd86a';
   for (let i = 1; i <= 3; i++) hctx.fillRect(px + Math.round(-Math.sin(yaw) * i), py + Math.round(-Math.cos(yaw) * i), 1, 1);
