@@ -63,7 +63,7 @@ h3{font-size:18px;text-shadow:2px 2px 0 var(--ink)}
 .panel p.quiet{color:var(--muted);font-size:15px}
 .portraits{display:flex;flex-wrap:wrap;gap:10px}
 .portraits figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center;flex:1 1 90px;min-width:0}
-.portraits canvas{width:96px;height:110px;image-rendering:pixelated;background:#1a2a1e;border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #2c4a2a}
+.portraits canvas{width:104px;height:97px;image-rendering:pixelated;background:#1a2a1e;border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #2c4a2a}
 .portraits figcaption{font:11px/1.3 var(--font-label);color:var(--muted);text-align:center;letter-spacing:.04em}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0;font-size:15px;align-items:baseline}
 .keys dt{white-space:nowrap}
@@ -268,7 +268,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---------- chibi pixel-art fairy sprites ---------- */
 const CP = { o: '#2a1a14', h: '#7b4a2b', H: '#b07a45', d: '#4a2a17', s: '#f7d7bd', S: '#e2b192', e: '#4f8a3a', p: '#f2a3a0', g: '#4c9a3f', G: '#82cc5c', D: '#2f6a2c', b: '#5a3a22', y: '#f2c94c', w: '#fff6e0', a: '#7a5232', A: '#5e3d22' };
-const SW = 40, SH = 46, OX = 4;
+const SW = 56, SH = 52, OX = 12, OY = 4;
 const SKIN = {
   fair: { s: '#f7d7bd', S: '#e2b192', p: '#f2a3a0' }, peach: { s: '#f1c9a5', S: '#d9a982', p: '#ee9f94' },
   olive: { s: '#e0b98e', S: '#c49a6c', p: '#df9a84' }, tan: { s: '#d9a77c', S: '#bd8a60', p: '#d98b7a' },
@@ -280,31 +280,64 @@ function charPal(c) {
 }
 const shadeHex = (hex, f) => { const [r, g, b] = rgb(hex); return '#' + [r, g, b].map(v => Math.round(v * f).toString(16).padStart(2, '0')).join(''); };
 const mixRgba = (a, b, t, alpha) => { const A = rgb(a), B = rgb(b); return `rgba(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')},${alpha})`; };
+// Tiny companions: [rows, palette, flies]
+const PETS = {
+  sprout: [['..g..', '.gGg.', '..d..', '.bbb.', 'bkbkb', '.b.b.'], { g: '#4c9a3f', G: '#9ad860', d: '#3a6a2a', b: '#a87a4a', k: '#1a1010' }, false],
+  bird: [['..bb..', '.bBkb.', 'bbbbbo', '.bbbb.', '..y.y.'], { b: '#4a8ad8', B: '#9ac8ff', k: '#141414', o: '#f2b630', y: '#c98030' }, true],
+  butterfly: [['p.p.p', 'ppkpp', '.pkp.', 'pp.pp'], { p: '#f48ab0', k: '#3a1a2a' }, true],
+  ember: [['..o..', '.oyo.', 'oyYyo', '.oyo.'], { o: '#e05a20', y: '#ffb030', Y: '#fff0a0' }, true],
+  hedgehog: [['..bbbb.', '.bbBbbb', 'bbbbsks', '.sssss.', '.s...s.'], { b: '#6a4a2a', B: '#8a6a3a', s: '#e8c8a0', k: '#141414' }, false],
+  pebble: [['.ggg.', 'gGggg', 'gkgkg', 'ggggg', '.g.g.'], { g: '#8a8e96', G: '#b8bcc4', k: '#1a1a1a' }, false],
+  snail: [['..sss.', '.sSsSs', '.sssss', 'yyyyyy', 'y....k'], { s: '#c08040', S: '#e0a860', y: '#c8e0a0', k: '#1a1a1a' }, false],
+  frog: [['.g...g.', 'gkg.gkg', 'ggggggg', 'gGGGGGg', '.g...g.'], { g: '#4caf50', G: '#a8e0a0', k: '#141414' }, false],
+  bunny: [['.w..w.', '.w..w.', 'wwwwww', 'wkwwkw', 'wwpwww', '.wwww.'], { w: '#eef4ff', k: '#141414', p: '#f48ab0' }, false],
+  firefly: [['.w.', 'yYy', '.y.'], { w: '#d8f0ff', y: '#ffe060', Y: '#ffffa0' }, true],
+  owl: [['b...b', 'bbbbb', 'wkbkw', 'bbobb', 'bBbBb', '.y.y.'], { b: '#7a5a3a', B: '#a07a50', w: '#f0e0c0', k: '#141414', o: '#f2b630', y: '#f2b630' }, true],
+  swallow: [['k....', 'kkk..', '.kwkk', '..kk.'], { k: '#2a3a6a', w: '#f4f4f8' }, true],
+  star: [['..y..', '.yYy.', 'yYWYy', '.yYy.', '..y..'], { y: '#f2c94c', Y: '#ffe8a0', W: '#ffffff' }, true],
+  mushling: [['.rrr.', 'rwrrw', 'rrrrr', '.sks.', '.sss.'], { r: '#c84a3a', w: '#fbe9d8', s: '#efe0c4', k: '#1a1010' }, false],
+};
+const mixHex = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 // Draws one frame of a fairy: dir is 'down' (front), 'up' (back) or 'right' (side); frame 0 stand, 1/2 walk; flap 0 open, 1 half-closed.
 function drawChar(cfg, dir, frame, flap) {
   const P = charPal(cfg), L = new Array(SW * SH).fill(null), Wg = new Array(SW * SH).fill(null);
   const put = (A, x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < SW && y < SH) A[y * SW + x] = c; };
-  const set = (x, y, c) => put(L, x + OX, y, c);
-  const get = (x, y) => { x = Math.round(x) + OX; y = Math.round(y); return x >= 0 && y >= 0 && x < SW && y < SH ? L[y * SW + x] : null; };
+  const set = (x, y, c) => put(L, x + OX, y + OY, c);
+  const get = (x, y) => { x = Math.round(x) + OX; y = Math.round(y) + OY; return x >= 0 && y >= 0 && x < SW && y < SH ? L[y * SW + x] : null; };
   const rect = (x0, y0, x1, y1, c) => { for (let y = Math.round(y0); y <= Math.round(y1); y++) for (let x = Math.round(x0); x <= Math.round(x1); x++) set(x, y, typeof c === 'function' ? c(x, y) : c); };
   const inE = (x, y, cx, cy, rx, ry) => ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1;
   const ell = (cx, cy, rx, ry, c) => { for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) if (inE(x, y, cx, cy, rx, ry)) set(x, y, typeof c === 'function' ? c(x, y) : c); };
   const side = dir === 'right', back = dir === 'up', front = dir === 'down';
-  const st = cfg.style, cx = side ? 17 : 16, hwMul = side ? 0.7 : 1;
+  const st = cfg.style, bangs = cfg.bangs || 'blunt', cx = side ? 17 : 16, hwMul = side ? 0.7 : 1;
   const lift = frame === 1 ? [1, 0] : frame === 2 ? [0, 1] : [0, 0];
-  // wings (own layer, translucent, never outlined in dark)
-  const wc = cfg.wing || '#ffffff', ws = cfg.wingScale || 1, f = flap ? 0.55 : 1;
-  const lobes = side
-    ? [[7, 19, 8 * ws, 5.5 * ws * f], [9, 28, 5.5 * ws, 3.8 * ws * f]]
-    : [[16 - 9 * ws * f, 19, 8 * ws * f + 0.5, 6 * ws], [16 + 9 * ws * f, 19, 8 * ws * f + 0.5, 6 * ws], [16 - 6 * ws * f, 28, 5 * ws * f + 0.5, 4 * ws], [16 + 6 * ws * f, 28, 5 * ws * f + 0.5, 4 * ws]];
-  const inW = (x, y) => lobes.some(([lx, ly, rx, ry]) => inE(x, y, lx, ly, rx, ry));
-  const wFill = mixRgba('#d4f2ff', wc, 0.55, 0.6), wEdge = mixRgba('#6fc3dd', wc, 0.4, 0.95);
-  for (let y = 0; y < SH; y++) for (let x = -OX; x < SW - OX; x++) if (inW(x, y)) {
-    const edge = !inW(x - 1, y) || !inW(x + 1, y) || !inW(x, y - 1) || !inW(x, y + 1);
-    put(Wg, x + OX, y, edge ? wEdge : ((x * 3 + y) % 7 === 0 ? 'rgba(255,255,255,0.85)' : wFill));
+  // big pointed wings: two upper and two lower blades, tinted, with gold sparkles
+  const wc = cfg.wing || '#ffffff', ws = cfg.wingScale || 1, f = flap ? 0.62 : 1;
+  const blades = [];
+  if (side) blades.push([12, 24, 16 - 20 * ws, 1 - 5 * (ws - 1), 5.5 * ws * (flap ? 0.7 : 1)], [12, 27, 16 - 14 * ws, 40, 3.8 * ws * (flap ? 0.7 : 1)]);
+  else for (const s of [-1, 1]) blades.push([16 + s * 2, 24, 16 + s * 22 * ws * f, 2 - 5 * (ws - 1), 6 * ws], [16 + s * 2, 27, 16 + s * 15 * ws * f, 41, 4.2 * ws]);
+  const wingAt = (x, y) => {
+    for (const [bx, by, tx, ty, wd] of blades) {
+      const dx = tx - bx, dy = ty - by, l2 = dx * dx + dy * dy, px = x + .5 - bx, py = y + .5 - by, t = (px * dx + py * dy) / l2;
+      if (t <= 0 || t >= 1) continue;
+      const perp = Math.abs(px * dy - py * dx) / Math.sqrt(l2);
+      if (perp < wd * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.75)) return { t, perp };
+    }
+    return null;
+  };
+  const wBase = mixHex('#a8d8ff', wc, 0.6), wMid = mixHex('#d4f0ff', wc, 0.45), wTip = mixHex('#ffffff', wc, 0.25), wEdge = shadeHex(mixHex('#6a9ae0', wc, 0.5), 0.85);
+  const rgba = (hex, a) => `rgba(${rgb(hex).join(',')},${a})`;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const bx = x - OX, by = y - OY, w = wingAt(bx, by); if (!w) continue;
+    const edge = !wingAt(bx - 1, by) || !wingAt(bx + 1, by) || !wingAt(bx, by - 1) || !wingAt(bx, by + 1);
+    Wg[y * SW + x] = edge ? rgba(wEdge, 0.95) : w.perp < 0.6 ? 'rgba(255,255,255,0.8)' : hash(x * 7, y * 3) < 0.05 ? 'rgba(255,236,140,0.95)' : rgba(w.t < 0.35 ? wBase : w.t < 0.7 ? wMid : wTip, w.t < 0.35 ? 0.72 : 0.6);
   }
-  // long hair hanging behind the body
-  if (front && st === 'long') ell(16, 21, 9.5, 11, P.d);
+  // hair volume behind the body
+  if (front) {
+    if (st === 'long') ell(16, 22, 10.5, 12, P.d);
+    if (st === 'curly') ell(16, 13, 12, 11, P.d);
+    if (st === 'twintails') for (const s of [-1, 1]) ell(16 + s * 11, 20, 3.5, 9, P.h);
+    if (st === 'ponytail') ell(25.5, 18, 3.2, 8, P.h);
+  }
   // legs and shoes
   const legC = cfg.male ? P.D : P.s, shoe = cfg.vines ? P.g : P.b;
   if (!cfg.gown) {
@@ -318,10 +351,10 @@ function drawChar(cfg, dir, frame, flap) {
       if (cfg.vines) for (let y = 37; y <= 42; y++) { set(12 + (y % 3), y - lift[0], P.G); set(17 + ((y + 1) % 3), y - lift[1], P.G); }
     }
   }
-  // dress, tunic or gown
+  // dress, tunic or flowing gown
   const tw = (cfg.male ? 4.5 : 3.6) * hwMul;
   if (cfg.gown) {
-    for (let y = 27; y <= 44; y++) { const hw = (5 + (y - 27) * 0.45) * hwMul; for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) set(x, y, y >= 43 ? P.y : ((x + (y >> 1)) % 6 === 0 ? P.G : (y > 38 && (x + y) % 9 === 0 ? '#ffffff' : P.g))); }
+    for (let y = 27; y <= 45; y++) { const hw = (5 + (y - 27) * 0.62) * hwMul; for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) set(x, y, y >= 44 ? P.y : ((x + (y >> 1)) % 5 === 0 ? P.G : (hash(x, y * 3) < 0.08 ? '#ffffff' : P.g))); }
   } else if (!cfg.male) {
     for (let y = 28; y <= 37; y++) {
       const hw = (4.5 + (y - 28) * 0.75) * hwMul;
@@ -353,24 +386,39 @@ function drawChar(cfg, dir, frame, flap) {
   rect(cx - 1, 21, cx, 23, P.s); rect(cx - 1, 22, cx, 22, P.S);
   // head
   const hx = side ? 17 : 16;
-  ell(hx, 13, 8.6, 8.2, P.s);
-  // hair
-  const sideBottom = st === 'long' ? 31 : st === 'bob' ? 21 : st === 'short' ? 13 : 15;
-  if (front) {
-    const bang = x => st === 'braids' ? 6 : st === 'short' ? 7 + (x % 2) : 8 + (x % 3 === 0 ? 1 : 0);
-    for (let y = 1; y <= sideBottom; y++) for (let x = 5; x <= 27; x++) {
-      const inCap = inE(x, y, 16, 10.5, 9.6, 8.2), outer = x <= 8 || x >= 23;
-      let ok = inCap && (y <= bang(x) || (outer && !(st === 'short' && y > 12)));
-      if (y > 10 && y <= sideBottom && ((x >= 6 && x <= 8) || (x >= 23 && x <= 25)) && st !== 'short') ok = true;
-      if (st === 'long' && y > 18 && ((x >= 5 && x <= 8) || (x >= 23 && x <= 26))) ok = true;
-      if (ok) set(x, y, y === bang(x) && !outer ? P.d : P.h);
+  ell(hx, 13, 8.8, 8.4, P.s);
+  // hair: full crown, bangs over the forehead, side locks framing the face
+  const sideLen = { long: 34, bob: 21, twintails: 14, ponytail: 15, bun: 16, braids: 17, curly: 22, short: 13, pixie: 15 }[st] || 15;
+  const bangY = x => {
+    switch (bangs) {
+      case 'side': return Math.round(12.5 - (x - 8) * 0.3);
+      case 'parted': return Math.round(8.5 + Math.abs(x - 16) * 0.42);
+      case 'wispy': return 10 + ((x >> 1) % 2 ? 2 : 0);
+      case 'short': return 9 + (x % 3 === 0 ? 1 : 0);
+      default: return 11 + (x % 4 === 0 ? 1 : 0);
     }
-    for (let x = 11; x <= 20; x++) if (get(x, 4) === P.h) set(x, x < 13 || x > 18 ? 5 : 4, P.H);
-    if (st === 'braids') [10, 13, 18, 21].forEach(c => { for (let y = 2; y <= 6; y++) { set(c, y, (y + c) % 2 ? P.H : P.d); set(c + 1, y, (y + c) % 2 ? P.d : P.H); } });
+  };
+  if (front) {
+    const wide = st === 'curly';
+    for (let y = 0; y <= sideLen; y++) for (let x = 3; x <= 29; x++) {
+      const inCap = inE(x, y, 16, 10, wide ? 11.5 : 10.2, wide ? 10 : 9), outer = x <= 8 || x >= 24;
+      let ok = false;
+      if (inCap && y <= 8) ok = true;
+      else if (inCap && !outer && y <= bangY(x)) ok = true;
+      else if (outer && y > 4 && ((x >= (wide ? 4 : 6) && x <= 8) || (x >= 24 && x <= (wide ? 28 : 26)))) ok = !((st === 'short' || st === 'pixie') && y > 14);
+      if (st === 'long' && y > 16 && ((x >= 5 && x <= 9) || (x >= 23 && x <= 27))) ok = true;
+      if (ok) set(x, y, P.h);
+    }
+    for (let x = 8; x <= 24; x++) { const b = bangY(x); if (get(x, b) === P.h) set(x, b, P.d); if (x % 3 === 1 && get(x, b - 1) === P.h) set(x, b - 1, P.d); }
+    for (let x = 10; x <= 21; x++) if (get(x, 4) === P.h) set(x, x < 12 || x > 19 ? 5 : 4, P.H);
+    if (st === 'braids') [10, 13, 18, 21].forEach(c => { for (let y = 1; y <= 6; y++) { set(c, y, (y + c) % 2 ? P.H : P.d); set(c + 1, y, (y + c) % 2 ? P.d : P.H); } });
+    if (wide) for (let y = 2; y < 22; y += 3) for (let x = 4; x <= 28; x += 3) if (get(x, y) === P.h) set(x, y, P.H);
   } else if (back) {
-    ell(16, 13, 8.8, 8.6, P.h);
-    if (st !== 'short') { rect(6, 10, 8, sideBottom, P.h); rect(23, 10, 25, sideBottom, P.h); }
-    if (st === 'long') ell(16, 22, 9.6, 10, P.h);
+    ell(16, 13, st === 'curly' ? 11.5 : 9.4, st === 'curly' ? 10.5 : 9, P.h);
+    if (st !== 'short' && st !== 'pixie') { rect(6, 10, 8, sideLen, P.h); rect(24, 10, 26, sideLen, P.h); }
+    if (st === 'long') ell(16, 23, 10, 11, P.h);
+    if (st === 'twintails') for (const s of [-1, 1]) ell(16 + s * 11, 20, 3.5, 9, P.h);
+    if (st === 'ponytail') { ell(16, 7, 3, 2.5, P.d); rect(15, 8, 17, 30, P.h); ell(16, 30, 2.5, 2.5, P.h); }
     if (st === 'braids') {
       ell(16, 11, 8, 7, P.d);
       [10, 13, 19, 22].forEach((sx, k) => { for (let i = 0; i <= 14; i++) { const t = i / 14, x = sx + (16 - sx) * t, y = 4 + i; set(x, y, (i + k) % 2 ? P.H : P.h); set(x + 1, y, (i + k) % 2 ? P.h : P.H); } });
@@ -379,36 +427,38 @@ function drawChar(cfg, dir, frame, flap) {
     }
     for (let x = 12; x <= 19; x++) if (get(x, 6) === P.h) set(x, 6, P.H);
   } else {
-    const capY = st === 'braids' ? 7 : 9;
-    for (let y = 2; y <= Math.max(sideBottom, 22); y++) for (let x = 7; x <= 27; x++) {
-      let ok = inE(x, y, 17, 12.5, 9, 8.6) && (y <= capY || x <= 14);
-      if ((st === 'bob' || st === 'long') && y > 17 && y <= sideBottom && x >= 9 && x <= 14) ok = true;
+    for (let y = 1; y <= Math.max(sideLen, 22); y++) for (let x = 6; x <= 28; x++) {
+      let ok = inE(x, y, 17, 12.5, st === 'curly' ? 10.5 : 9.4, st === 'curly' ? 10 : 9) && (y <= (x > 23 ? 9 : 11) || x <= 15);
+      if ((st === 'bob' || st === 'long' || st === 'curly') && y > 17 && y <= sideLen && x >= 8 && x <= 15) ok = true;
       if (ok) set(x, y, P.h);
     }
+    if (st === 'ponytail') { rect(7, 8, 9, 26, P.h); ell(8, 26, 2, 2, P.h); }
+    if (st === 'twintails') ell(10, 19, 3, 8, P.h);
     if (st === 'braids') {
       for (const ry of [3, 5]) for (let x = 11; x <= 23; x++) if (get(x, ry)) set(x, ry, (x + ry) % 2 ? P.H : P.d);
       rect(8, 12, 9, 13, P.G);
       for (let y = 14; y <= 28; y++) { set(8, y, y % 2 ? P.H : P.h); set(9, y, y % 2 ? P.h : P.H); }
     } else for (let x = 13; x <= 22; x++) if (get(x, 4) === P.h) set(x, 4, P.H);
   }
-  if (st === 'bun') ell(side ? 11 : 16, side ? 4 : 2.5, 3.6, 3, P.h);
-  // pointed fairy ears
-  if (side) { set(14, 13, P.s); set(13, 12, P.s); set(12, 11, P.s); }
-  else { set(7, 13, P.s); set(6, 12, P.s); set(5, 11, P.s); set(24, 13, P.s); set(25, 12, P.s); set(26, 11, P.s); }
-  // face
-  const eye = P.e, eyeRows = cfg.male ? [14, 15] : [14, 15, 16];
+  if (st === 'bun') { ell(side ? 11 : 16, side ? 3.5 : 1.5, 3.8, 3.2, P.h); set(side ? 10 : 15, side ? 2 : 0, P.H); }
+  // long pointed fairy ears
+  if (side) { set(14, 13, P.s); set(13, 12, P.s); set(12, 11, P.s); set(11, 10, P.S); }
+  else { set(7, 13, P.s); set(6, 12, P.s); set(5, 11, P.s); set(4, 10, P.S); set(24, 13, P.s); set(25, 12, P.s); set(26, 11, P.s); set(27, 10, P.S); }
+  // big eyes with eyeliner, lashes, bright irises and highlights
+  const eye = P.e, eyeD = shadeHex(eye, 0.55), eyeL = mixHex(eye, '#ffffff', 0.45), liner = '#1e1420', pupil = '#140c18';
+  const drawEye = (ex, outward) => {
+    for (let i = 0; i < 3; i++) set(ex + i, 12, liner);
+    if (!cfg.male) { const ox = outward < 0 ? ex - 1 : ex + 3; set(ox, 12, liner); set(outward < 0 ? ex - 2 : ex + 4, 11, liner); set(ox, 16, liner); }
+    for (let i = 0; i < 3; i++) { set(ex + i, 13, eyeD); set(ex + i, 14, eye); set(ex + i, 15, eye); set(ex + i, 16, eyeL); }
+    set(ex + 1, 14, pupil); set(ex + 1, 15, pupil); set(ex, 13, '#ffffff'); set(ex, 14, '#ffffff');
+  };
   if (front) {
-    for (const ex of [11, 19]) {
-      set(ex, 13, P.o); set(ex + 1, 13, P.o); if (!cfg.male) set(ex < 16 ? ex - 1 : ex + 2, 13, P.o);
-      for (const y of eyeRows) { set(ex, y, eye); set(ex + 1, y, shadeHex(eye, 0.6)); }
-      set(ex, 14, '#ffffff');
-    }
-    set(9, 17, P.p); set(10, 17, P.p); set(21, 17, P.p); set(22, 17, P.p);
-    set(15, 18, '#a0404a'); set(16, 18, '#a0404a');
+    drawEye(10, -1); drawEye(19, 1);
+    set(8, 18, P.p); set(9, 18, P.p); set(22, 18, P.p); set(23, 18, P.p);
+    set(15, 19, '#d0506a'); set(16, 19, '#d0506a');
   } else if (side) {
-    set(21, 13, P.o); set(22, 13, P.o); if (!cfg.male) set(23, 12, P.o);
-    for (const y of eyeRows) { set(21, y, eye); set(22, y, shadeHex(eye, 0.6)); }
-    set(21, 14, '#ffffff'); set(23, 17, P.p); set(24, 17, P.p); set(24, 19, '#a0404a'); set(25, 15, P.S);
+    drawEye(20, 1);
+    set(22, 18, P.p); set(23, 18, P.p); set(24, 19, '#d0506a'); set(25, 15, P.S);
   }
   if (cfg.beard && !back) {
     for (let y = 16; y <= 22; y++) for (let x = 9; x <= 24; x++) if (inE(x, y, side ? 20 : 16, 17.5, side ? 5.5 : 7, 5) && get(x, y) === P.s) set(x, y, (x + y) % 5 ? P.h : P.H);
@@ -416,11 +466,15 @@ function drawChar(cfg, dir, frame, flap) {
   }
   // headwear
   if (cfg.crown) {
-    for (let x = 10; x <= 22; x++) { set(x, 3, P.y); set(x, 4, shadeHex(P.y, 0.85)); }
-    [10, 13, 16, 19, 22].forEach(x => { set(x, 2, P.y); set(x, 1, P.y); });
-    set(16, 0, P.y); set(16, 3, '#ff8ab8'); set(13, 3, '#8fd3ff'); set(19, 3, '#8fd3ff');
+    for (let x = 11; x <= 21; x++) set(x, 3, P.y);
+    [11, 13, 16, 19, 21].forEach((x, i) => { set(x, 2, P.y); if (i % 2 === 0) set(x, 1, P.y); });
+    set(16, 0, '#ffffff'); set(16, 3, '#ff8ab8'); set(13, 3, '#8fd3ff'); set(19, 3, '#8fd3ff');
   }
   if (cfg.chef) { ell(side ? 17 : 16, 1.8, 6.2, 3, '#ffffff'); rect(side ? 12 : 11, 3, side ? 22 : 21, 5, '#f4f0e6'); }
+  if (cfg.hairFlower) {
+    const fx = front ? 23 : back ? 9 : 13, fy = 6, fc = cfg.hairFlower;
+    set(fx, fy - 1, fc); set(fx - 1, fy, fc); set(fx + 1, fy, fc); set(fx, fy + 1, fc); set(fx, fy, '#ffd040');
+  }
   if (cfg.acc === 'flowers') { const fc = ['#f29fc4', '#ffffff', '#ffd86a', '#b9a3ff']; for (let x = 8; x <= 24; x++) set(x, 5 - (x === 8 || x === 24 ? -1 : 0), x % 3 === 0 ? fc[(x / 3) % 4 | 0] : '#4c9a3f'); }
   if (cfg.acc === 'circlet') { for (let x = 8; x <= 24; x++) set(x, 7, P.y); if (front) { rect(15, 6, 16, 8, '#fff4c8'); set(15, 6, '#ffffff'); } }
   // held items: right hand holds the item, left hand the sword
@@ -433,11 +487,11 @@ function drawChar(cfg, dir, frame, flap) {
     ell(fx, fy, 3.4, 3.4, (x, y) => ((x + y) % 3 === 0 ? shadeHex(pc, 0.85) : pc));
     set(fx, fy, '#ffb030'); set(fx - 1, fy, '#ffd040'); set(fx, fy - 1, '#ffd040'); set(fx - 1, fy - 1, '#ffe080');
     rect(fx - 2, fy + 3, fx - 1, fy + 4, '#6ab04a');
-    tip = [fx + OX, fy];
+    tip = [fx + OX, fy + OY];
   } else if (cfg.item === 'hammer') { rect(hx2, hy2 - 9, hx2, hy2 + 1, '#6b4526'); rect(hx2 - 2, hy2 - 12, hx2 + 2, hy2 - 9, '#5a5e66'); }
   else if (cfg.item === 'spear') { rect(hx2, 3, hx2, 42, '#7a5232'); rect(hx2 - 1, 2, hx2 + 1, 4, '#d7dde4'); set(hx2, 0, '#ffffff'); set(hx2, 1, '#d7dde4'); rect(hx2 - 1, 6, hx2 + 1, 7, '#6f8fb8'); }
   else if (cfg.item === 'lantern') { rect(hx2, hy2 + 1, hx2, hy2 + 2, '#3a3d44'); rect(hx2 - 1, hy2 + 3, hx2 + 1, hy2 + 6, '#ffe7a8'); set(hx2, hy2 + 4, '#ffffff'); }
-  else if (cfg.item === 'scepter') { rect(hx2, hy2 - 12, hx2, hy2 + 3, P.y); ell(hx2, hy2 - 14, 2.4, 2.4, '#fff2c0'); set(hx2, hy2 - 14, '#ffffff'); tip = [hx2 + OX, hy2 - 14]; }
+  else if (cfg.item === 'scepter') { rect(hx2, hy2 - 12, hx2, hy2 + 3, P.y); ell(hx2, hy2 - 14, 2.4, 2.4, '#fff2c0'); set(hx2, hy2 - 14, '#ffffff'); tip = [hx2 + OX, hy2 - 14 + OY]; }
   else if (cfg.item === 'ladle') { rect(hx2, hy2 - 8, hx2, hy2 + 1, '#c8ccd2'); ell(hx2, hy2 - 9.5, 1.6, 1.3, '#aab0b8'); }
   else if (cfg.item === 'ribbon') { rect(hx2 - 1, hy2, hx2 + 1, hy2 + 2, '#f29fc4'); for (let i = 0; i < 5; i++) set(hx2 + 1, hy2 + 3 + i, '#ffd2e6'); }
   if (cfg.sword && !side) {
@@ -445,6 +499,14 @@ function drawChar(cfg, dir, frame, flap) {
     rect(sx, 33, sx, 42, blade); set(sx, 43, blade); rect(sx - 1, 32, sx + 1, 32, P.y);
   }
   if (cfg.buckler && back) { ell(16, 27, 3.2, 3.2, '#8b5a2b'); ell(16, 27, 1.2, 1.2, P.y); }
+  // companion: fliers sit by the shoulder, walkers stand by the feet
+  const pet = PETS[cfg.pet];
+  if (pet) {
+    const [rows, pal, flies] = pet, pw = rows[0].length, ph = rows.length;
+    const px0 = flies ? (back ? 3 : side ? 2 : 26) : (back ? 2 : side ? 22 : 25), py0 = flies ? 15 - ph + (flap ? 1 : 0) : 45 - ph;
+    const mir = back;
+    for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) { const ch = rows[j][mir ? pw - 1 - i : i]; if (ch !== '.' && pal[ch]) set(px0 + i, py0 + j, pal[ch]); }
+  }
   // dark outline around everything except the wings
   const out = L.slice();
   for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
@@ -461,7 +523,7 @@ function drawChar(cfg, dir, frame, flap) {
   if (back) paint(Wg);
   return { c, tip };
 }
-const TITLE_CFG = { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', outfit: ['#4c9a3f', '#82cc5c', '#2f6a2c'], item: 'wand', vines: true, eyes: '#4f8a3a' };
+const TITLE_CFG = { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', bangs: 'wispy', pet: 'sprout', outfit: ['#4c9a3f', '#82cc5c', '#2f6a2c'], item: 'wand', vines: true, eyes: '#4f9a3a' };
 /* small sprites */
 const HEART = spriteRows(['.oo.oo.', 'oHrorro', 'orrrrro', '.orrro.', '..oro..', '...o...'], { o: '#1b0f0c', r: '#e0485a', H: '#ffb3b3' });
 const HEART_EMPTY = spriteRows(['.oo.oo.', 'oxxoxxo', 'oxxxxxo', '.oxxxo.', '..oxo..', '...o...'], { o: '#1b0f0c', x: '#4a2c33' });
@@ -1077,9 +1139,9 @@ function buildCharacter(cfg) {
   };
   const frames = makeSet(cfg.castOnly ? { ...cfg, item: null } : cfg, !cfg.castOnly);
   const castFrames = cfg.castOnly ? makeSet(cfg, true) : null;
-  const h = 1.05 * (cfg.scale || 1), w = h * SW / SH;
+  const h = 1.05 * (cfg.scale || 1) * SH / 46, w = h * SW / SH;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: frames.down[0], transparent: true, alphaTest: 0.08 }));
-  sprite.center.set(0.5, 0); sprite.scale.set(w, h, 1);
+  sprite.center.set(0.5, (SH - 49) / SH); sprite.scale.set(w, h, 1);
   const root = new THREE.Group(); root.add(sprite);
   const shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); shadow.rotation.x = -Math.PI / 2; shadow.scale.setScalar(cfg.scale || 1); root.add(shadow);
   const crystal = new THREE.Object3D(); root.add(crystal);
@@ -1099,7 +1161,7 @@ function animateRig(r, a) {
   const tip = r.tips[dir];
   r.glow.visible = !!tip && (!r.castFrames || !!a.showItem);
   if (tip) {
-    const lx = (tip[0] + 0.5 - SW / 2) / SW * r.w, ly = (SH - tip[1] - 0.5) / SH * r.h;
+    const lx = (tip[0] + 0.5 - SW / 2) / SW * r.w, ly = (SH - tip[1] - 0.5) / SH * r.h - r.sprite.center.y * r.h;
     r.crystal.position.set(Math.cos(vy) * lx, ly, -Math.sin(vy) * lx);
   }
 }
@@ -1499,6 +1561,29 @@ function buildVillage() {
 }
 
 /* ---------- the fairies of the hollow ---------- */
+// Hairstyles, eyes and companions for each fairy
+const NPC_LOOKS = {
+  fennel: { style: 'ponytail', bangs: 'side', pet: 'bird', eyes: '#3a8ad8', hairFlower: '#ffd86a' },
+  bram: { bangs: 'short', pet: 'ember', eyes: '#c87a2a' },
+  lune: { style: 'bun', bangs: 'side', pet: 'butterfly', eyes: '#8a5ad8', hairFlower: '#b9a3ff' },
+  rowan: { bangs: 'short', pet: 'hedgehog', eyes: '#6a4a2a' },
+  queen: { style: 'long', bangs: 'parted', hair: ['#d8b070', '#f4dca0', '#a8803c'], outfit: ['#6a4cc8', '#a88af0', '#3e2a8a'], wing: '#ffc8f0', wingScale: 1.3, pet: 'star', eyes: '#7a5ae0' },
+  thorne: { style: 'pixie', bangs: 'side', pet: 'owl', eyes: '#3a8ad8' },
+  ash: { style: 'curly', bangs: 'short', pet: 'pebble', eyes: '#6a4a2a' },
+  moss: { bangs: 'short', pet: 'snail', eyes: '#4f9a3a' },
+  briar: { style: 'twintails', bangs: 'blunt', pet: 'frog', eyes: '#2fa8a0' },
+  dew: { style: 'bob', bangs: 'blunt', pet: 'bunny', eyes: '#5ab0e8', hairFlower: '#ffffff' },
+  hazel: { style: 'long', bangs: 'parted', pet: 'firefly', eyes: '#c8a030' },
+  sorrel: { bangs: 'side', pet: 'swallow', eyes: '#4f8a3a' },
+  pell: { bangs: 'short', pet: 'mushling', eyes: '#3a5a8a' },
+};
+// Every fairy has a gift of the hollow
+const POWERS = {
+  fennel: { name: 'Speaks with animals', el: 'animals' }, bram: { name: 'Fire', el: 'fire' }, lune: { name: 'Light weaving', el: 'light' },
+  rowan: { name: 'Growing things', el: 'growth' }, queen: { name: 'Moonlight', el: 'moon' }, thorne: { name: 'Wind', el: 'wind' },
+  ash: { name: 'Earth and stone', el: 'earth' }, moss: { name: 'Leaves', el: 'leaves' }, briar: { name: 'Water', el: 'water' },
+  dew: { name: 'Frost', el: 'frost' }, hazel: { name: 'Starlight', el: 'stars' }, sorrel: { name: 'Storms', el: 'storm' }, pell: { name: 'Speaks with trees', el: 'trees' },
+};
 const NPC_DEFS = [
   { id: 'fennel', name: 'Fennel', role: 'Tasks', color: '#f2cf5b', at: SPOTS.fennel, home: 'still', cfg: { skin: 'tan', hair: ['#a4492a', '#d0703f', '#6e2a17'], style: 'long', outfit: ['#d4a72c', '#f2cf5b', '#9a7417'], torso: 'satchel', wing: '#c9ffe6', item: 'lantern' } },
   { id: 'bram', name: 'Bram', role: 'Forgesmith', color: '#ff9a40', at: SPOTS.bram, home: 'still', face: -Math.PI / 2, cfg: { male: true, skin: 'deep', hair: ['#2a2220', '#4a3c36', '#151010'], style: 'short', beard: true, outfit: ['#4b4f57', '#6e7480', '#2c2f35'], torso: 'apron', wing: '#ffd9a0', item: 'hammer', scale: 1.12, eyes: '#1a1424' } },
@@ -1528,13 +1613,13 @@ let NPCS = [];
 function spawnNPCs() {
   for (const n of NPCS) scene.remove(n.rig.root);
   NPCS = NPC_DEFS.map(d => {
-    const rig = buildCharacter(d.cfg);
+    const rig = buildCharacter({ ...d.cfg, ...(NPC_LOOKS[d.id] || {}) });
     const n = { def: d, rig, x: d.at[0], z: d.at[1], hx: d.at[0], hz: d.at[1], face: d.face != null ? d.face : 0, baseFace: d.face != null ? d.face : 0, walkT: 0, moving: false, flapT: Math.random() * 6, tx: null, tz: null, wait: Math.random() * 3, flyH: d.float || (d.fly ? 0.7 : 0), lineIx: 0 };
-    if (d.id === 'queen') { const aura = glowSprite(0xffe8a0, 3.2, 0.35); aura.position.y = 0.9; rig.root.add(aura); n.aura = aura; }
+    if (d.id === 'queen') { const aura = glowSprite(0xd8a8ff, 3.6, 0.4); aura.position.y = 0.9; rig.root.add(aura); n.aura = aura; }
     rig.root.position.set(n.x, n.flyH, n.z);
     scene.add(rig.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', d.color);
-    tag.innerHTML = `${esc(d.name)}<i>${esc(d.role)}</i>`; tag.hidden = true; $('tags').appendChild(tag); n.tag = tag;
+    tag.innerHTML = `${esc(d.name)}<i>${esc(d.role)} &middot; ${esc(POWERS[d.id].name)}</i>`; tag.hidden = true; $('tags').appendChild(tag); n.tag = tag;
     return n;
   });
 }
@@ -1607,7 +1692,7 @@ function freshStory() {
 const swordKind = () => S.items.has('moon') ? 'moon' : S.items.has('thorn') ? 'thorn' : null;
 function playerCfg() {
   const o = OUTFITS.find(x => x.id === S.outfit) || OUTFITS[0];
-  return { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', outfit: o.c, item: 'wand', castOnly: true, vines: true, eyes: '#4f8a3a', wing: (WINGS.find(w => w.id === S.wing) || WINGS[0]).c, acc: S.acc, buckler: S.items.has('buckler'), starcut: S.items.has('starcut'), sword: swordKind() };
+  return { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', bangs: 'wispy', pet: 'sprout', outfit: o.c, item: 'wand', castOnly: true, vines: true, eyes: '#4f9a3a', wing: (WINGS.find(w => w.id === S.wing) || WINGS[0]).c, acc: S.acc, buckler: S.items.has('buckler'), starcut: S.items.has('starcut'), sword: swordKind() };
 }
 let FAIRY = null;
 function rebuildPlayer() {
@@ -2323,7 +2408,7 @@ function update(dt) {
   elderToastT = Math.max(0, elderToastT - dt);
   if (W.elder.bloom && Math.random() < dt * 30) spawnP(W.elder.x + (Math.random() - .5) * 6, 4 + Math.random() * 2, W.elder.z + (Math.random() - .5) * 6, 0.3, -0.5, 0.2, 5, Math.random() < .5 ? '#f4a7c8' : '#ffe1ef');
   const q = npc('queen');
-  if (q && Math.random() < dt * 8) spawnP(q.x + (Math.random() - .5) * 0.8, q.flyH + 0.4 + Math.random() * 1.2, q.z + (Math.random() - .5) * 0.8, 0, 0.3, 0, 1.2, Math.random() < .5 ? '#ffe08a' : '#ffffff');
+  if (q && Math.random() < dt * 8) spawnP(q.x + (Math.random() - .5) * 0.8, q.flyH + 0.4 + Math.random() * 1.2, q.z + (Math.random() - .5) * 0.8, 0, 0.3, 0, 1.2, Math.random() < .5 ? '#e8b8ff' : '#ffd8f4');
   if (KITCHEN_POT && Math.random() < dt * 6) spawnP(KITCHEN_POT.x + (Math.random() - .5) * 0.4, 0.75, KITCHEN_POT.z + (Math.random() - .5) * 0.4, 0, 0.5, 0, 1.6, '#cfe8c0');
   if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (FORGE_FIRE && Math.random() < dt * 6) spawnP(FORGE_FIRE.x + (Math.random() - .5) * 0.4, FORGE_FIRE.y, FORGE_FIRE.z + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.1, (Math.random() - .5) * 0.3, 1.1, Math.random() < 0.7 ? '#7ff0ff' : '#ffb060', 0.5); }
   for (const fl of W.falls) if (fl.base && Math.random() < dt * 14) spawnP(fl.base.x + (Math.random() - .5) * 0.7, 0.15, fl.base.z + (Math.random() - .5) * 0.5, (Math.random() - .5) * 0.6, 0.9 + Math.random(), (Math.random() - .5) * 0.6, 0.9, '#e2f6ff', 1.2);
