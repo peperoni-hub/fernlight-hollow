@@ -63,7 +63,7 @@ h3{font-size:18px;text-shadow:2px 2px 0 var(--ink)}
 .panel p.quiet{color:var(--muted);font-size:15px}
 .portraits{display:flex;flex-wrap:wrap;gap:10px}
 .portraits figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center;flex:1 1 90px;min-width:0}
-.portraits canvas{width:96px;height:96px;image-rendering:pixelated;background:#1a2a1e;border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #2c4a2a}
+.portraits canvas{width:96px;height:110px;image-rendering:pixelated;background:#1a2a1e;border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #2c4a2a}
 .portraits figcaption{font:11px/1.3 var(--font-label);color:var(--muted);text-align:center;letter-spacing:.04em}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0;font-size:15px;align-items:baseline}
 .keys dt{white-space:nowrap}
@@ -227,7 +227,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
 'use strict';
 const $ = id => document.getElementById(id);
 if (!window.THREE) { $('loadErr').hidden = false; $('btnStart').disabled = true; return; }
-const MW = 72, MH = 54;
+const MW = 120, MH = 90;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- helpers ---------- */
@@ -260,93 +260,200 @@ function flip(c) { const o = mk(c.width, c.height), g = o.getContext('2d'); g.tr
 const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/* ---------- the player fairy as 2D pixel art (title + wardrobe previews) ---------- */
-const CP = { o: '#2a1a14', h: '#7b4a2b', H: '#b07a45', d: '#4a2a17', s: '#f7d7bd', S: '#e2b192', e: '#2a2238', p: '#f2a3a0', g: '#4c9a3f', G: '#82cc5c', D: '#2f6a2c', b: '#5a3a22', y: '#f2c94c', w: '#fff6e0', a: '#7a5232', A: '#5e3d22' };
-const FRONT_BODY = ['......oooo......', '....oohhhhoo....', '...ohhhhhhhho...', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohssssssssho..', '..ohsessssesho..', '..ohsessssesho..', '..ohpsssssspho..', '..ohhssSSsshho..', '...ohossssoho...', '......osso......', '....ooDGGDoo....', '...osgGggGgso...', '...osgDggDgso...', '...osDDDDDDso...', '...oGgGgGgGgo...', '..oGgDgGgDgGgo..', '...oDooDDooDo...'];
-const BACK_BODY = ['......oooo......', '....oohhhhoo....', '...ohhhhhhhho...', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '...ohhhhhhhho...', '......osso......', '....ooDGGDoo....', '...osgGggGgso...', '...osggggggso...', '...osDDDDDDso...', '...oGgGgGgGgo...', '..oGgDgGgDgGgo..', '...oDooDDooDo...'];
-const SIDE_BODY = ['......oooo......', '....oohhhhoo....', '...ohhhhhhhho...', '..ohhhhhhhhhho..', '..ohhhhhhhhhho..', '..ohhhhhhsssso..', '..ohhhhhsssesso.', '..ohhhhhsssesso.', '..ohhhhhssspsso.', '...ohhhhssSso...', '....oohhssoo....', '......osso......', '.....oDGGDo.....', '.....ogGgGo.....', '.....ogsgGo.....', '.....oDsDDo.....', '....oGgGgGgo....', '...oGgDgGgDgo...', '....oDooDDoo....'];
-const LEGS_FB = ['.....osooso.....', '.....osooso.....', '.....oboobo.....'];
-const LEGS_SIDE = ['......osso......', '......osso......', '......obbbo.....'];
-const toGrid = rows => rows.map(r => r.padEnd(16, '.').slice(0, 16).split(''));
-const renderGrid = (g, pal) => spriteRows(g.map(r => r.join('')), pal);
-function hairFront(g) {
-  for (let y = 2; y <= 4; y++) for (let x = 4; x <= 11; x++) g[y][x] = 'd';
-  [4, 6, 9, 11].forEach((x, k) => { for (let y = 1; y <= 4; y++) if (g[y][x] === 'h' || g[y][x] === 'd') g[y][x] = ((y + k) % 2) ? 'H' : 'h'; });
+/* ---------- chibi pixel-art fairy sprites ---------- */
+const CP = { o: '#2a1a14', h: '#7b4a2b', H: '#b07a45', d: '#4a2a17', s: '#f7d7bd', S: '#e2b192', e: '#4f8a3a', p: '#f2a3a0', g: '#4c9a3f', G: '#82cc5c', D: '#2f6a2c', b: '#5a3a22', y: '#f2c94c', w: '#fff6e0', a: '#7a5232', A: '#5e3d22' };
+const SW = 40, SH = 46, OX = 4;
+const SKIN = {
+  fair: { s: '#f7d7bd', S: '#e2b192', p: '#f2a3a0' }, peach: { s: '#f1c9a5', S: '#d9a982', p: '#ee9f94' },
+  olive: { s: '#e0b98e', S: '#c49a6c', p: '#df9a84' }, tan: { s: '#d9a77c', S: '#bd8a60', p: '#d98b7a' },
+  brown: { s: '#a8704a', S: '#8c5a38', p: '#b8604e' }, deep: { s: '#7a4a2e', S: '#5e3620', p: '#8f4a3a' },
+};
+function charPal(c) {
+  const sk = SKIN[c.skin] || SKIN.fair;
+  return { ...CP, s: sk.s, S: sk.S, p: sk.p, h: c.hair[0], H: c.hair[1], d: c.hair[2], g: c.outfit[0], G: c.outfit[1], D: c.outfit[2], e: c.eyes || '#3a5a8a' };
 }
-const BS = [[4, 4, 4, 5, 5, 6, 7], [6, 6, 6, 6, 7, 7, 7], [9, 9, 9, 9, 8, 8, 8], [11, 11, 11, 10, 10, 9, 8]];
-function hairBack(g) {
-  for (let i = 0; i < 7; i++) {
-    const y = 2 + i;
-    for (let x = BS[0][i]; x <= BS[3][i]; x++) if (g[y][x] === 'h') g[y][x] = 'd';
-    BS.forEach((s, j) => { g[y][s[i]] = ((y + j) % 2) ? 'H' : 'h'; });
+const shadeHex = (hex, f) => { const [r, g, b] = rgb(hex); return '#' + [r, g, b].map(v => Math.round(v * f).toString(16).padStart(2, '0')).join(''); };
+const mixRgba = (a, b, t, alpha) => { const A = rgb(a), B = rgb(b); return `rgba(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')},${alpha})`; };
+// Draws one frame of a fairy: dir is 'down' (front), 'up' (back) or 'right' (side); frame 0 stand, 1/2 walk; flap 0 open, 1 half-closed.
+function drawChar(cfg, dir, frame, flap) {
+  const P = charPal(cfg), L = new Array(SW * SH).fill(null), Wg = new Array(SW * SH).fill(null);
+  const put = (A, x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < SW && y < SH) A[y * SW + x] = c; };
+  const set = (x, y, c) => put(L, x + OX, y, c);
+  const get = (x, y) => { x = Math.round(x) + OX; y = Math.round(y); return x >= 0 && y >= 0 && x < SW && y < SH ? L[y * SW + x] : null; };
+  const rect = (x0, y0, x1, y1, c) => { for (let y = Math.round(y0); y <= Math.round(y1); y++) for (let x = Math.round(x0); x <= Math.round(x1); x++) set(x, y, typeof c === 'function' ? c(x, y) : c); };
+  const inE = (x, y, cx, cy, rx, ry) => ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1;
+  const ell = (cx, cy, rx, ry, c) => { for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) if (inE(x, y, cx, cy, rx, ry)) set(x, y, typeof c === 'function' ? c(x, y) : c); };
+  const side = dir === 'right', back = dir === 'up', front = dir === 'down';
+  const st = cfg.style, cx = side ? 17 : 16, hwMul = side ? 0.7 : 1;
+  const lift = frame === 1 ? [1, 0] : frame === 2 ? [0, 1] : [0, 0];
+  // wings (own layer, translucent, never outlined in dark)
+  const wc = cfg.wing || '#ffffff', ws = cfg.wingScale || 1, f = flap ? 0.55 : 1;
+  const lobes = side
+    ? [[7, 19, 8 * ws, 5.5 * ws * f], [9, 28, 5.5 * ws, 3.8 * ws * f]]
+    : [[16 - 9 * ws * f, 19, 8 * ws * f + 0.5, 6 * ws], [16 + 9 * ws * f, 19, 8 * ws * f + 0.5, 6 * ws], [16 - 6 * ws * f, 28, 5 * ws * f + 0.5, 4 * ws], [16 + 6 * ws * f, 28, 5 * ws * f + 0.5, 4 * ws]];
+  const inW = (x, y) => lobes.some(([lx, ly, rx, ry]) => inE(x, y, lx, ly, rx, ry));
+  const wFill = mixRgba('#d4f2ff', wc, 0.55, 0.6), wEdge = mixRgba('#6fc3dd', wc, 0.4, 0.95);
+  for (let y = 0; y < SH; y++) for (let x = -OX; x < SW - OX; x++) if (inW(x, y)) {
+    const edge = !inW(x - 1, y) || !inW(x + 1, y) || !inW(x, y - 1) || !inW(x, y + 1);
+    put(Wg, x + OX, y, edge ? wEdge : ((x * 3 + y) % 7 === 0 ? 'rgba(255,255,255,0.85)' : wFill));
   }
-  g[9][6] = 'D'; g[9][7] = 'G'; g[9][8] = 'G'; g[9][9] = 'D';
-  for (let y = 10; y <= 13; y++) { g[y][6] = 'o'; g[y][9] = 'o'; g[y][7] = (y % 2) ? 'H' : 'h'; g[y][8] = (y % 2) ? 'h' : 'H'; }
-  g[14][6] = 'o'; g[14][7] = 'd'; g[14][8] = 'd'; g[14][9] = 'o'; g[15][7] = 'o'; g[15][8] = 'o';
-}
-function hairSide(g) {
-  const S1 = [[11, 2], [10, 2], [9, 2], [8, 2], [7, 3], [6, 3], [5, 4], [4, 5], [4, 6]];
-  const S2 = [[12, 4], [11, 4], [10, 4], [9, 4], [8, 5], [7, 5], [6, 6], [5, 6], [4, 7]];
-  [S1, S2].forEach((s, j) => s.forEach(([x, y], i) => { g[y][x] = ((i + j) % 2) ? 'H' : 'd'; }));
-  g[7][3] = 'G'; g[8][3] = 'G'; g[8][2] = 'D';
-  for (let y = 9; y <= 13; y++) { g[y][1] = 'o'; g[y][2] = (y % 2) ? 'H' : 'h'; g[y][3] = (y % 2) ? 'h' : 'H'; if (g[y][4] === '.') g[y][4] = 'o'; }
-  g[14][2] = 'o'; g[14][3] = 'o';
-}
-function sprites2D(pal) {
-  let g = toGrid(FRONT_BODY.concat(LEGS_FB)); hairFront(g); const down = renderGrid(g, pal);
-  g = toGrid(BACK_BODY.concat(LEGS_FB)); hairBack(g); const up = renderGrid(g, pal);
-  g = toGrid(SIDE_BODY.concat(LEGS_SIDE)); hairSide(g); const right = renderGrid(g, pal);
-  return { down, up, right };
-}
-const SPR2D = sprites2D(CP);
-function makeWing(kind, f) {
-  const c = mk(30, 24), g = c.getContext('2d'), ax = 15, ay = 12, L = [];
-  if (kind === 'fb') for (const s of [-1, 1]) { L.push({ x: ax + s * (1 + 6 * f), y: ay - 4, rx: 0.8 + 6 * f, ry: 5.2 }); L.push({ x: ax + s * (1 + 4 * f), y: ay + 3, rx: 0.8 + 4 * f, ry: 3.4 }); }
-  else { L.push({ x: ax - 7, y: ay - 4 - 2 * f, rx: 7, ry: 0.8 + 4.5 * f }); L.push({ x: ax - 5, y: ay + 2, rx: 4.6, ry: 0.8 + 2.8 * f }); }
-  const inside = (x, y) => L.some(e => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= 1);
-  for (let y = 0; y < 24; y++) for (let x = 0; x < 30; x++) {
-    if (!inside(x + .5, y + .5)) continue;
-    const edge = !inside(x - .5, y + .5) || !inside(x + 1.5, y + .5) || !inside(x + .5, y - .5) || !inside(x + .5, y + 1.5);
-    g.fillStyle = edge ? 'rgba(111,195,221,0.95)' : ((x + y) % 3 === 0 ? 'rgba(232,250,255,0.72)' : 'rgba(196,236,250,0.55)');
-    g.fillRect(x, y, 1, 1);
+  // long hair hanging behind the body
+  if (front && st === 'long') ell(16, 21, 9.5, 11, P.d);
+  // legs and shoes
+  const legC = cfg.male ? P.D : P.s, shoe = cfg.vines ? P.g : P.b;
+  if (!cfg.gown) {
+    if (side) {
+      const a = frame === 1 ? -2 : frame === 2 ? 2 : 0;
+      rect(14 + a, 36, 16 + a, 42, legC); rect(14 + a, 43, 18 + a, 44, shoe);
+      rect(16 - a, 36, 18 - a, 42, shadeHex(legC, 0.88)); rect(16 - a, 43, 20 - a, 44, shoe);
+    } else {
+      rect(12, 36 - lift[0], 14, 42 - lift[0], legC); rect(12, 43 - lift[0], 14, 44 - lift[0], shoe);
+      rect(17, 36 - lift[1], 19, 42 - lift[1], legC); rect(17, 43 - lift[1], 19, 44 - lift[1], shoe);
+      if (cfg.vines) for (let y = 37; y <= 42; y++) { set(12 + (y % 3), y - lift[0], P.G); set(17 + ((y + 1) % 3), y - lift[1], P.G); }
+    }
   }
-  g.fillStyle = 'rgba(255,255,255,0.85)';
-  for (const e of L) {
-    const n = Math.max(Math.abs(e.x - ax), Math.abs(e.y - ay));
-    for (let i = 2; i < n * 0.85; i++) { const t = i / n, px = Math.round(ax + (e.x - ax) * t), py = Math.round(ay + (e.y - ay) * t); if (inside(px + .5, py + .5)) g.fillRect(px, py, 1, 1); }
+  // dress, tunic or gown
+  const tw = (cfg.male ? 4.5 : 3.6) * hwMul;
+  if (cfg.gown) {
+    for (let y = 27; y <= 44; y++) { const hw = (5 + (y - 27) * 0.45) * hwMul; for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) set(x, y, y >= 43 ? P.y : ((x + (y >> 1)) % 6 === 0 ? P.G : (y > 38 && (x + y) % 9 === 0 ? '#ffffff' : P.g))); }
+  } else if (!cfg.male) {
+    for (let y = 28; y <= 37; y++) {
+      const hw = (4.5 + (y - 28) * 0.75) * hwMul;
+      for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
+        const k = ((x - Math.round(cx) + 40) % 4), lower = y >= 33;
+        if (y === 37 && (k === 0 || k === 3)) continue;
+        if (y === 32 && (k === 0 || k === 3)) { set(x, y, P.D); continue; }
+        set(x, y, lower ? (k === 0 ? P.g : P.G) : (k === 0 ? P.D : P.g));
+      }
+    }
+  } else {
+    for (let y = 23; y <= 34; y++) { const hw = (y < 30 ? 4.5 : 5) * hwMul; for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) set(x, y, y === 34 ? P.D : y === 30 ? P.b : (x === Math.round(cx - hw) + 1 ? P.G : P.g)); }
+    if (!back) set(cx, 30, P.y);
   }
-  return c;
+  if (!cfg.male) for (let y = 23; y <= 29; y++) for (let x = Math.round(cx - tw); x <= Math.round(cx + tw); x++) {
+    let c = x === Math.round(cx - tw) + 1 ? P.G : P.g;
+    if (y === 29) c = cfg.gown ? P.y : P.D;
+    if (front && y <= 24 && Math.abs(x - cx + 0.5) < (y === 23 ? 2.5 : 1.5)) c = P.s;
+    set(x, y, c);
+  }
+  if (front && !cfg.male) { set(cx - 1, 29, '#ffffff'); set(cx, 29, '#ffd86a'); }
+  if (cfg.gown && front) { set(cx - 1, 25, '#ff8ab8'); set(cx, 25, '#ff8ab8'); }
+  if (cfg.torso === 'apron' && !back) { rect(cx - 3 * hwMul, 25, cx + 3 * hwMul, 34, P.a); set(cx - 3 * hwMul, 23, P.a); set(cx - 3 * hwMul, 24, P.a); if (front) { set(cx + 3, 23, P.a); set(cx + 3, 24, P.a); rect(cx - 1, 28, cx, 29, P.A); } }
+  if (cfg.torso === 'satchel') { for (let t = 0; t < 8; t++) set(cx - 3 + t * (side ? 0.6 : 1), 23 + t, P.a); rect(cx + 4 * hwMul, 29, cx + 6 * hwMul, 32, P.a); }
+  // arms and hands
+  const armC = cfg.sleeves ? P.g : P.s;
+  if (side) { const sw = frame === 1 ? 1 : frame === 2 ? -1 : 0; rect(cx - 1 + sw, 24, cx + 1 + sw, 31, armC); rect(cx - 1 + sw, 31, cx + 1 + sw, 32, P.s); }
+  else { rect(cx - tw - 3, 24, cx - tw - 1, 31, armC); rect(cx + tw + 1, 24, cx + tw + 3, 31, armC); rect(cx - tw - 3, 31, cx - tw - 1, 32, P.s); rect(cx + tw + 1, 31, cx + tw + 3, 32, P.s); }
+  rect(cx - 1, 21, cx, 23, P.s); rect(cx - 1, 22, cx, 22, P.S);
+  // head
+  const hx = side ? 17 : 16;
+  ell(hx, 13, 8.6, 8.2, P.s);
+  // hair
+  const sideBottom = st === 'long' ? 31 : st === 'bob' ? 21 : st === 'short' ? 13 : 15;
+  if (front) {
+    const bang = x => st === 'braids' ? 6 : st === 'short' ? 7 + (x % 2) : 8 + (x % 3 === 0 ? 1 : 0);
+    for (let y = 1; y <= sideBottom; y++) for (let x = 5; x <= 27; x++) {
+      const inCap = inE(x, y, 16, 10.5, 9.6, 8.2), outer = x <= 8 || x >= 23;
+      let ok = inCap && (y <= bang(x) || (outer && !(st === 'short' && y > 12)));
+      if (y > 10 && y <= sideBottom && ((x >= 6 && x <= 8) || (x >= 23 && x <= 25)) && st !== 'short') ok = true;
+      if (st === 'long' && y > 18 && ((x >= 5 && x <= 8) || (x >= 23 && x <= 26))) ok = true;
+      if (ok) set(x, y, y === bang(x) && !outer ? P.d : P.h);
+    }
+    for (let x = 11; x <= 20; x++) if (get(x, 4) === P.h) set(x, x < 13 || x > 18 ? 5 : 4, P.H);
+    if (st === 'braids') [10, 13, 18, 21].forEach(c => { for (let y = 2; y <= 6; y++) { set(c, y, (y + c) % 2 ? P.H : P.d); set(c + 1, y, (y + c) % 2 ? P.d : P.H); } });
+  } else if (back) {
+    ell(16, 13, 8.8, 8.6, P.h);
+    if (st !== 'short') { rect(6, 10, 8, sideBottom, P.h); rect(23, 10, 25, sideBottom, P.h); }
+    if (st === 'long') ell(16, 22, 9.6, 10, P.h);
+    if (st === 'braids') {
+      ell(16, 11, 8, 7, P.d);
+      [10, 13, 19, 22].forEach((sx, k) => { for (let i = 0; i <= 14; i++) { const t = i / 14, x = sx + (16 - sx) * t, y = 4 + i; set(x, y, (i + k) % 2 ? P.H : P.h); set(x + 1, y, (i + k) % 2 ? P.h : P.H); } });
+      rect(15, 19, 17, 20, P.G);
+      for (let y = 21; y <= 31; y++) { set(15, y, y % 2 ? P.H : P.h); set(16, y, y % 2 ? P.h : P.H); }
+    }
+    for (let x = 12; x <= 19; x++) if (get(x, 6) === P.h) set(x, 6, P.H);
+  } else {
+    const capY = st === 'braids' ? 7 : 9;
+    for (let y = 2; y <= Math.max(sideBottom, 22); y++) for (let x = 7; x <= 27; x++) {
+      let ok = inE(x, y, 17, 12.5, 9, 8.6) && (y <= capY || x <= 14);
+      if ((st === 'bob' || st === 'long') && y > 17 && y <= sideBottom && x >= 9 && x <= 14) ok = true;
+      if (ok) set(x, y, P.h);
+    }
+    if (st === 'braids') {
+      for (const ry of [3, 5]) for (let x = 11; x <= 23; x++) if (get(x, ry)) set(x, ry, (x + ry) % 2 ? P.H : P.d);
+      rect(8, 12, 9, 13, P.G);
+      for (let y = 14; y <= 28; y++) { set(8, y, y % 2 ? P.H : P.h); set(9, y, y % 2 ? P.h : P.H); }
+    } else for (let x = 13; x <= 22; x++) if (get(x, 4) === P.h) set(x, 4, P.H);
+  }
+  if (st === 'bun') ell(side ? 11 : 16, side ? 4 : 2.5, 3.6, 3, P.h);
+  // pointed fairy ears
+  if (side) { set(14, 13, P.s); set(13, 12, P.s); set(12, 11, P.s); }
+  else { set(7, 13, P.s); set(6, 12, P.s); set(5, 11, P.s); set(24, 13, P.s); set(25, 12, P.s); set(26, 11, P.s); }
+  // face
+  const eye = P.e, eyeRows = cfg.male ? [14, 15] : [14, 15, 16];
+  if (front) {
+    for (const ex of [11, 19]) {
+      set(ex, 13, P.o); set(ex + 1, 13, P.o); if (!cfg.male) set(ex < 16 ? ex - 1 : ex + 2, 13, P.o);
+      for (const y of eyeRows) { set(ex, y, eye); set(ex + 1, y, shadeHex(eye, 0.6)); }
+      set(ex, 14, '#ffffff');
+    }
+    set(9, 17, P.p); set(10, 17, P.p); set(21, 17, P.p); set(22, 17, P.p);
+    set(15, 18, '#a0404a'); set(16, 18, '#a0404a');
+  } else if (side) {
+    set(21, 13, P.o); set(22, 13, P.o); if (!cfg.male) set(23, 12, P.o);
+    for (const y of eyeRows) { set(21, y, eye); set(22, y, shadeHex(eye, 0.6)); }
+    set(21, 14, '#ffffff'); set(23, 17, P.p); set(24, 17, P.p); set(24, 19, '#a0404a'); set(25, 15, P.S);
+  }
+  if (cfg.beard && !back) {
+    for (let y = 16; y <= 22; y++) for (let x = 9; x <= 24; x++) if (inE(x, y, side ? 20 : 16, 17.5, side ? 5.5 : 7, 5) && get(x, y) === P.s) set(x, y, (x + y) % 5 ? P.h : P.H);
+    if (front) { set(15, 19, '#7a3a3a'); set(16, 19, '#7a3a3a'); } else set(24, 19, '#7a3a3a');
+  }
+  // headwear
+  if (cfg.crown) {
+    for (let x = 10; x <= 22; x++) { set(x, 3, P.y); set(x, 4, shadeHex(P.y, 0.85)); }
+    [10, 13, 16, 19, 22].forEach(x => { set(x, 2, P.y); set(x, 1, P.y); });
+    set(16, 0, P.y); set(16, 3, '#ff8ab8'); set(13, 3, '#8fd3ff'); set(19, 3, '#8fd3ff');
+  }
+  if (cfg.acc === 'flowers') { const fc = ['#f29fc4', '#ffffff', '#ffd86a', '#b9a3ff']; for (let x = 8; x <= 24; x++) set(x, 5 - (x === 8 || x === 24 ? -1 : 0), x % 3 === 0 ? fc[(x / 3) % 4 | 0] : '#4c9a3f'); }
+  if (cfg.acc === 'circlet') { for (let x = 8; x <= 24; x++) set(x, 7, P.y); if (front) { rect(15, 6, 16, 8, '#fff4c8'); set(15, 6, '#ffffff'); } }
+  // held items: right hand holds the item, left hand the sword
+  const hand = side ? [cx + 1, 31] : back ? [cx - tw - 2, 31] : [cx + tw + 2, 31];
+  const hx2 = Math.round(hand[0]), hy2 = hand[1];
+  let tip = null;
+  if (cfg.item === 'wand') {
+    for (let i = 0; i < 14; i++) set(hx2 + Math.round(i * 0.28), hy2 - i, i % 3 === 0 ? '#c9782e' : '#e0913a');
+    const fx = hx2 + 4, fy = hy2 - 16, pc = cfg.starcut ? '#ffd86a' : '#f48aa0';
+    ell(fx, fy, 3.4, 3.4, (x, y) => ((x + y) % 3 === 0 ? shadeHex(pc, 0.85) : pc));
+    set(fx, fy, '#ffb030'); set(fx - 1, fy, '#ffd040'); set(fx, fy - 1, '#ffd040'); set(fx - 1, fy - 1, '#ffe080');
+    rect(fx - 2, fy + 3, fx - 1, fy + 4, '#6ab04a');
+    tip = [fx + OX, fy];
+  } else if (cfg.item === 'hammer') { rect(hx2, hy2 - 9, hx2, hy2 + 1, '#6b4526'); rect(hx2 - 2, hy2 - 12, hx2 + 2, hy2 - 9, '#5a5e66'); }
+  else if (cfg.item === 'spear') { rect(hx2, 3, hx2, 42, '#7a5232'); rect(hx2 - 1, 2, hx2 + 1, 4, '#d7dde4'); set(hx2, 0, '#ffffff'); set(hx2, 1, '#d7dde4'); rect(hx2 - 1, 6, hx2 + 1, 7, '#6f8fb8'); }
+  else if (cfg.item === 'lantern') { rect(hx2, hy2 + 1, hx2, hy2 + 2, '#3a3d44'); rect(hx2 - 1, hy2 + 3, hx2 + 1, hy2 + 6, '#ffe7a8'); set(hx2, hy2 + 4, '#ffffff'); }
+  else if (cfg.item === 'scepter') { rect(hx2, hy2 - 12, hx2, hy2 + 3, P.y); ell(hx2, hy2 - 14, 2.4, 2.4, '#fff2c0'); set(hx2, hy2 - 14, '#ffffff'); tip = [hx2 + OX, hy2 - 14]; }
+  else if (cfg.item === 'ribbon') { rect(hx2 - 1, hy2, hx2 + 1, hy2 + 2, '#f29fc4'); for (let i = 0; i < 5; i++) set(hx2 + 1, hy2 + 3 + i, '#ffd2e6'); }
+  if (cfg.sword && !side) {
+    const sx = Math.round(back ? cx + tw + 2 : cx - tw - 2), blade = cfg.sword === 'moon' ? '#bfe6ff' : '#d7dde4';
+    rect(sx, 33, sx, 42, blade); set(sx, 43, blade); rect(sx - 1, 32, sx + 1, 32, P.y);
+  }
+  if (cfg.buckler && back) { ell(16, 27, 3.2, 3.2, '#8b5a2b'); ell(16, 27, 1.2, 1.2, P.y); }
+  // dark outline around everything except the wings
+  const out = L.slice();
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const i = y * SW + x; if (L[i]) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < SW && ny < SH && L[ny * SW + nx]) { out[i] = shadeHex(L[ny * SW + nx], 0.42); break; }
+    }
+  }
+  const c = mk(SW, SH), g = c.getContext('2d');
+  const paint = A => { for (let i = 0; i < A.length; i++) if (A[i]) { g.fillStyle = A[i]; g.fillRect(i % SW, (i / SW) | 0, 1, 1); } };
+  if (!back) paint(Wg);
+  paint(out);
+  if (back) paint(Wg);
+  return { c, tip };
 }
-const WING2D = { fb: [1, 0.62, 0.28].map(f => makeWing('fb', f)), side: [1, 0.62, 0.28].map(f => makeWing('side', f)) };
-function tinted(c, color) {
-  if (!color || color === '#ffffff') return c;
-  const o = mk(c.width, c.height), g = o.getContext('2d');
-  g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.45; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
-  return o;
-}
-function drawStaff2D(g, sx, top, bot, glowA, crystal) {
-  g.fillStyle = '#8b5a2b'; g.fillRect(sx, top, 1, bot - top);
-  g.fillStyle = '#5c3a1c'; g.fillRect(sx + 1, top, 1, bot - top); g.fillRect(sx - 1, top - 2, 1, 3); g.fillRect(sx + 2, top - 2, 1, 3);
-  g.fillStyle = crystal || '#9ff0d8'; g.fillRect(sx, top - 5, 2, 1);
-  g.fillStyle = '#ffffff'; g.fillRect(sx, top - 4, 1, 2);
-  g.fillStyle = crystal || '#4fc4b0'; g.fillRect(sx + 1, top - 4, 1, 2);
-  g.fillStyle = '#2f8f80'; g.fillRect(sx, top - 2, 2, 1);
-  if (glowA > 0) { g.fillStyle = `rgba(200,255,240,${glowA * 0.6})`; g.fillRect(sx - 1, top - 6, 4, 6); }
-}
-function drawAcc2D(g, bx, by, acc, dir) {
-  if (acc === 'flowers') { const cols = ['#f29fc4', '#ffd86a', '#ffffff', '#b9a3ff']; for (let x = 4; x <= 11; x++) { g.fillStyle = x % 2 ? '#4c9a3f' : cols[x % 4]; g.fillRect(bx + x, by + 1 + (x === 4 || x === 11 ? 1 : 0), 1, 1); } }
-  else if (acc === 'circlet') { g.fillStyle = '#f2c94c'; g.fillRect(bx + 4, by + 3, 8, 1); if (dir === 'down') { g.fillStyle = '#ffffff'; g.fillRect(bx + 7, by + 2, 2, 2); } }
-}
-function drawFairy2D(g, bx, by, dir, spr, flap, opts = {}) {
-  const wing = tinted(dir === 'right' ? WING2D.side[flap] : WING2D.fb[flap], opts.wing), ax = dir === 'right' ? 6 : 8;
-  if (dir !== 'up') g.drawImage(wing, bx + ax - 15, by + 1);
-  g.drawImage(spr[dir], bx, by);
-  if (dir === 'up') g.drawImage(wing, bx + ax - 15, by + 1);
-  drawAcc2D(g, bx, by, opts.acc, dir);
-  const sx = bx + (dir === 'up' ? 0 : dir === 'right' ? 14 : 13);
-  drawStaff2D(g, sx, by + (dir === 'right' ? 6 : 5), by + 21, opts.glow || 0, opts.crystal);
-}
-
+const TITLE_CFG = { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', outfit: ['#4c9a3f', '#82cc5c', '#2f6a2c'], item: 'wand', vines: true, eyes: '#4f8a3a' };
 /* small sprites */
 const HEART = spriteRows(['.oo.oo.', 'oHrorro', 'orrrrro', '.orrro.', '..oro..', '...o...'], { o: '#1b0f0c', r: '#e0485a', H: '#ffb3b3' });
 const HEART_EMPTY = spriteRows(['.oo.oo.', 'oxxoxxo', 'oxxxxxo', '.oxxxo.', '..oxo..', '...o...'], { o: '#1b0f0c', x: '#4a2c33' });
@@ -365,14 +472,15 @@ const FONT = {
 };
 
 /* ---------- fixed landmarks (tile units) ---------- */
-const VILLAGE = { x: 36, z: 26, r: 9.5 };
-const PAL = { x: 36.5, z: 7.5 };
+const VILLAGE = { x: 60, z: 44, r: 10 };
+const PAL = { x: 60.5, z: 9.5 };
+const V = (x, z) => [VILLAGE.x + x, VILLAGE.z + z];
 const SPOTS = {
-  fennel: [38.7, 31.0], board: [39.8, 31.9],
-  bram: [31.6, 27.6], forge: [29.9, 27.2], anvil: [30.9, 28.6],
-  lune: [41.4, 27.6], stall: [43.0, 27.4],
+  fennel: V(2.7, 5), board: V(3.8, 5.9),
+  bram: V(-4.4, 1.6), forge: V(-6.1, 1.2), anvil: V(-5.1, 2.6),
+  lune: V(5.4, 1.6), stall: V(7, 1.4),
   queen: [PAL.x, PAL.z + 4.4],
-  houses: [[30.0, 21.8], [43.0, 21.8], [30.6, 33.4], [42.4, 33.6]],
+  houses: [V(-6, -4.2), V(7, -4.2), V(-5.4, 7.4), V(6.4, 7.6)],
 };
 const inPalaceZone = (x, z) => x > PAL.x - 10 && x < PAL.x + 10 && z > 1 && z < PAL.z + 12;
 const inVillage = (x, z) => Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < VILLAGE.r;
@@ -385,7 +493,7 @@ function genWorld(sd) {
   const I = (x, y) => y * MW + x, inb = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
   const cx = MW >> 1, cy = (MH >> 1) - 2;
   const ponds = [];
-  for (let t = 0; t < 600 && ponds.length < 3; t++) {
+  for (let t = 0; t < 600 && ponds.length < 7; t++) {
     const x = 7 + Math.floor(R() * (MW - 14)), y = 7 + Math.floor(R() * (MH - 14)), r = 3 + R() * 2.6;
     if (Math.hypot(x - VILLAGE.x, y - VILLAGE.z) < 17 || inPalaceZone(x, y) || Math.hypot(x - PAL.x, y - PAL.z) < 15) continue;
     if (ponds.some(p => Math.hypot(p.x - x, p.y - y) < 16)) continue;
@@ -401,7 +509,7 @@ function genWorld(sd) {
     if (p.r >= 4) { p.island = true; for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) if (Math.hypot(x - p.x, y - p.y) < 1.3) { G[I(x, y)] = 0; C[I(x, y)] = 1; } }
   }
   const clearings = [{ x: VILLAGE.x, y: VILLAGE.z, r: VILLAGE.r }];
-  for (let t = 0; t < 900 && clearings.length < 8; t++) {
+  for (let t = 0; t < 900 && clearings.length < 16; t++) {
     const x = 6 + Math.floor(R() * (MW - 12)), y = 6 + Math.floor(R() * (MH - 12)), r = 2.5 + R() * 2.5;
     if (inPalaceZone(x, y)) continue;
     if (clearings.every(c => Math.hypot(c.x - x, c.y - y) > c.r + r + 6) && ponds.every(p => Math.hypot(p.x - x, p.y - y) > p.r + r + 2)) clearings.push({ x, y, r });
@@ -424,7 +532,7 @@ function genWorld(sd) {
     }
   }
   // the royal avenue from the village up to the palace
-  for (let y = Math.floor(PAL.z + 3); y <= VILLAGE.z - 5; y++) for (let x = 35; x <= 37; x++) paint(x, y);
+  for (let y = Math.floor(PAL.z + 3); y <= VILLAGE.z - 5; y++) for (let x = 59; x <= 61; x++) paint(x, y);
   const trees = [];
   const isTree = (x, y) => inb(x, y) && O[I(x, y)] === 1;
   const addTree = (x, y, border) => {
@@ -439,7 +547,7 @@ function genWorld(sd) {
     let nearPath = false;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const g = G[I(x + dx, y + dy)]; if (g === 1 || g === 3) nearPath = true; }
     if (nearPath) continue;
-    const dens = 0.12 + 0.6 * Math.pow(nz(x * .09, y * .09), 1.2);
+    const dens = 0.1 + 0.5 * Math.pow(nz(x * .09, y * .09), 1.2);
     if (R() < dens && !isTree(x - 1, y) && !isTree(x, y - 1)) { O[i] = 1; addTree(x, y, false); }
   }
   for (let y = cy - 1; y <= cy; y++) for (let x = cx - 1; x <= cx + 1; x++) O[I(x, y)] = 4;
@@ -487,14 +595,14 @@ function genWorld(sd) {
     if (guard % 400 === 399) minD = Math.max(2, minD - 1);
   }
   const shards = [];
-  for (let guard = 0; shards.length < 34 && guard < 6000 && cand.length; guard++) {
+  for (let guard = 0; shards.length < 70 && guard < 6000 && cand.length; guard++) {
     const c = cand[Math.floor(R() * cand.length)];
     if (shards.every(s => Math.hypot(s.x - c.x, s.y - c.y) >= 3) && chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 2)) shards.push(c);
   }
   const ecand = [];
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = I(x, y); if (greach[i] && O[i] === 0 && G[i] !== 2 && outside(x, y) && Math.hypot(x - VILLAGE.x, y - VILLAGE.z) > 13) ecand.push({ x, y }); }
   const foes = [];
-  for (let guard = 0; foes.length < 10 && guard < 4000 && ecand.length; guard++) {
+  for (let guard = 0; foes.length < 18 && guard < 4000 && ecand.length; guard++) {
     const c = ecand[Math.floor(R() * ecand.length)];
     if (foes.every(f => Math.hypot(f.x - c.x, f.y - c.y) >= 6) && chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 2)) foes.push(c);
   }
@@ -574,22 +682,22 @@ function bakeGround() {
 
 /* ---------- three.js setup ---------- */
 const view = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.BasicShadowMap;
 const scene = new THREE.Scene();
 const FOG_COL = new THREE.Color('#c4cf9c');
-scene.fog = new THREE.Fog(FOG_COL, 9, 46);
+scene.fog = new THREE.Fog(FOG_COL, 16, 70);
 scene.background = FOG_COL;
-const camera = new THREE.PerspectiveCamera(72, 1, 0.04, 420);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.04, 420);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 scene.add(new THREE.HemisphereLight(0xdff2ff, 0x34502a, 0.72));
 const sun = new THREE.DirectionalLight(0xffe0a8, 0.85);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 90 });
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
 sun.shadow.bias = -0.0008;
 sun.shadow.normalBias = 0.03;
 scene.add(sun); scene.add(sun.target);
@@ -740,71 +848,7 @@ function addMesh(parent, geo, mat, x, y, z, opts = {}) {
 const BOX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const CYL = (rt, rb, h, seg = 8) => new THREE.CylinderGeometry(rt, rb, h, seg);
 
-/* ---------- fairy characters in 3D ---------- */
-const SKIN = {
-  fair: { s: '#f7d7bd', S: '#e2b192', p: '#f2a3a0' }, peach: { s: '#f1c9a5', S: '#d9a982', p: '#ee9f94' },
-  olive: { s: '#e0b98e', S: '#c49a6c', p: '#df9a84' }, tan: { s: '#d9a77c', S: '#bd8a60', p: '#d98b7a' },
-  brown: { s: '#a8704a', S: '#8c5a38', p: '#b8604e' }, deep: { s: '#7a4a2e', S: '#5e3620', p: '#8f4a3a' },
-};
-function charPal(c) {
-  const sk = SKIN[c.skin] || SKIN.fair;
-  return { ...CP, s: sk.s, S: sk.S, p: sk.p, h: c.hair[0], H: c.hair[1], d: c.hair[2], g: c.outfit[0], G: c.outfit[1], D: c.outfit[2], e: c.eyes || '#2a2238' };
-}
-const grid10 = fill => Array.from({ length: 10 }, () => Array(10).fill(fill));
-function headCanvases(style, beard, pal) {
-  const F = grid10('h'), B = grid10('h'), Sd = grid10('h'), T = grid10('h');
-  const face = (g, x0, x1, y0) => { for (let y = y0; y <= 9; y++) for (let x = x0; x <= x1; x++) g[y][x] = 's'; };
-  if (style === 'braids') {
-    for (let y = 0; y <= 2; y++) for (let x = 1; x <= 8; x++) F[y][x] = 'd';
-    [1, 3, 6, 8].forEach((x, k) => { for (let y = 0; y <= 2; y++) F[y][x] = ((y + k) % 2) ? 'H' : 'h'; });
-    face(F, 1, 8, 3);
-    const A = [1, 1, 2, 2, 3, 3, 4, 4], Bb = [3, 3, 3, 3, 4, 4, 4, 4], Cc = [6, 6, 6, 6, 5, 5, 5, 5], Dd = [8, 8, 7, 7, 6, 6, 5, 5];
-    for (let y = 0; y < 8; y++) { for (let x = A[y]; x <= Dd[y]; x++) B[y][x] = 'd'; [A, Bb, Cc, Dd].forEach((s, j) => { B[y][s[y]] = ((y + j) % 2) ? 'H' : 'h'; }); }
-    B[8][3] = 'D'; B[8][4] = 'G'; B[8][5] = 'G'; B[8][6] = 'D'; B[9][4] = 'H'; B[9][5] = 'h';
-    face(Sd, 6, 9, 3);
-    [[[9, 0], [8, 0], [7, 0], [6, 1], [5, 1], [4, 2], [3, 2], [2, 3], [1, 3]], [[9, 1], [8, 1], [7, 2], [6, 2], [5, 3], [4, 3], [3, 4], [2, 4], [1, 5]]]
-      .forEach((s, j) => s.forEach(([x, y], i) => { Sd[y][x] = ((i + j) % 2) ? 'H' : 'd'; }));
-    Sd[6][0] = 'G'; Sd[7][0] = 'G';
-    for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) T[y][x] = (x === 1 || x === 3 || x === 6 || x === 8) ? (((y + x) % 2) ? 'H' : 'h') : (x === 0 || x === 9 ? 'h' : 'd');
-  } else {
-    for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const hl = (x + y * 3) % 7 === 0 ? 'H' : 'h'; F[y][x] = hl; B[y][x] = hl; Sd[y][x] = hl; T[y][x] = hl; }
-    face(F, 1, 8, 3); face(Sd, 5, 9, 3);
-    if (style === 'short') {
-      for (let x = 1; x <= 8; x++) F[2][x] = x % 3 === 0 ? 's' : 'h';
-      for (let y = 6; y <= 9; y++) { F[y][0] = 's'; F[y][9] = 's'; }
-      for (let x = 0; x < 10; x++) { B[8][x] = 'S'; B[9][x] = 's'; }
-      for (let y = 7; y <= 9; y++) for (let x = 0; x <= 4; x++) Sd[y][x] = y === 7 ? 'h' : 'S';
-      Sd[5][5] = 'S'; Sd[6][5] = 'S';
-    } else if (style === 'long') {
-      F[2][3] = 'd'; for (let y = 3; y <= 9; y++) F[y][1] = y > 6 ? 'h' : 's';
-      for (let y = 0; y < 10; y++) for (let x = 1; x < 10; x += 3) B[y][x] = 'H';
-      for (let y = 3; y <= 9; y++) Sd[y][5] = 'h';
-      for (let y = 0; y < 10; y++) T[y][4] = 'd';
-    } else if (style === 'bun') {
-      for (let y = 7; y <= 9; y++) { F[y][0] = 's'; F[y][9] = 's'; }
-      for (let x = 0; x < 10; x++) B[9][x] = 'S';
-      Sd[6][5] = 'S';
-    }
-  }
-  F[5][2] = F[6][2] = F[5][7] = F[6][7] = 'e';
-  Sd[5][8] = Sd[6][8] = 'e';
-  if (beard) {
-    for (let y = 7; y <= 9; y++) for (let x = 1; x <= 8; x++) F[y][x] = (x + y) % 4 === 0 ? 'H' : 'h';
-    F[8][4] = F[8][5] = 'S';
-    for (let y = 7; y <= 9; y++) for (let x = 6; x <= 9; x++) Sd[y][x] = 'h';
-  } else { F[7][2] = F[7][7] = 'p'; F[8][4] = F[8][5] = 'S'; Sd[7][8] = 'p'; Sd[8][9] = 'S'; }
-  const cv = g => spriteRows(g.map(r => r.join('')), pal);
-  const side = cv(Sd);
-  return { front: cv(F), back: cv(B), side, sideFlip: flip(side), top: cv(T) };
-}
-const TORSO = {
-  vneck: ['gGDssDGg', 'gGgDDgGg', 'gGgggGgg', 'gGggggGg', 'gggGgggg', 'DDDDDDDD', 'DDDGGDDD'],
-  tunic: ['gGgDDgGg', 'gGgggGgg', 'gGgDgGgg', 'gGgggGgg', 'gggGgggg', 'DDDDDDDD', 'DDDyyDDD'],
-  apron: ['gGaaaaGg', 'ggaAAagg', 'ggaaaagg', 'ggaaAagg', 'ggaaaagg', 'DDaaaaDD', 'DDaaaaDD'],
-  satchel: ['aGDssDGg', 'gaGDDgGg', 'gGagggGg', 'gGgaggGg', 'gggGaggg', 'DDDDDaDD', 'DDDDDDaD'],
-  gown: ['GGyssyGG', 'GgGyyGgG', 'gGgggGgg', 'gGgGgGgg', 'GgggggGg', 'yyyyyyyy', 'DDDyyDDD'],
-};
-const lamb = c => new THREE.MeshLambertMaterial({ map: tex(c) });
+/* ---------- fairies as pixel sprites standing in the 3D world ---------- */
 const flat = c => new THREE.MeshLambertMaterial({ color: c });
 function makeSword(kind) {
   const g = new THREE.Group();
@@ -817,110 +861,41 @@ function makeSword(kind) {
   if (kind === 'moon') { const gl = glowSprite(0x9fd8ff, 0.5, 0.5); gl.position.y = 0.3; g.add(gl); }
   return g;
 }
-function makeHandItem(kind) {
-  const g = new THREE.Group();
-  if (kind === 'hammer') { addMesh(g, CYL(0.015, 0.015, 0.32, 5), flat('#6b4526'), 0, 0.05, 0); addMesh(g, BOX(0.13, 0.07, 0.07), MAT.iron, 0, 0.2, 0); g.rotation.x = -1.2; }
-  else if (kind === 'spear') { addMesh(g, CYL(0.013, 0.013, 1.25, 5), flat('#6b4526'), 0, 0.35, 0); addMesh(g, new THREE.ConeGeometry(0.035, 0.14, 4), flat('#d7dde4'), 0, 1.03, 0); addMesh(g, BOX(0.06, 0.08, 0.01), flat('#6f8fb8'), 0, 0.88, 0); }
-  else if (kind === 'lantern') { addMesh(g, BOX(0.01, 0.12, 0.01), MAT.iron, 0, -0.04, 0); addMesh(g, BOX(0.08, 0.1, 0.08), MAT.window, 0, -0.14, 0, { shadow: false }); addMesh(g, BOX(0.1, 0.02, 0.1), MAT.iron, 0, -0.08, 0); const gl = glowSprite(0xffd890, 0.6, 0.7); gl.position.y = -0.14; g.add(gl); }
-  else if (kind === 'scepter') { addMesh(g, CYL(0.016, 0.016, 0.6, 6), MAT.gold, 0, 0.18, 0); const st = addMesh(g, GEO.octa, new THREE.MeshBasicMaterial({ color: 0xfff2c0 }), 0, 0.52, 0, { s: [0.07, 0.1, 0.07] }); st.rotation.y = 0.6; const gl = glowSprite(0xffe8a0, 0.8, 0.9); gl.position.y = 0.52; g.add(gl); }
-  else if (kind === 'ribbon') { addMesh(g, CYL(0.04, 0.04, 0.07, 8), flat('#f29fc4'), 0, -0.04, 0, { rz: Math.PI / 2 }); addMesh(g, BOX(0.012, 0.18, 0.004), flat('#ffd2e6'), 0.03, -0.14, 0); }
-  return g;
-}
+const SHADOW_GEO = new THREE.CircleGeometry(0.24, 14);
+const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: 0x10200f, transparent: true, opacity: 0.38, depthWrite: false });
 function buildCharacter(cfg) {
-  const pal = charPal(cfg);
-  const root = new THREE.Group(), rig = new THREE.Group(); rig.scale.setScalar(cfg.scale || 1); root.add(rig);
-  const skin = flat(pal.s), boot = flat(pal.b);
-  const legs = [], arms = [], wings = [];
-  for (const s of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(s * 0.05, 0.21, 0);
-    addMesh(piv, BOX(0.07, 0.17, 0.07), cfg.male ? flat(pal.D) : skin, 0, -0.085, 0);
-    addMesh(piv, BOX(0.08, 0.06, 0.1), boot, 0, -0.18, -0.01);
-    rig.add(piv); legs.push(piv);
-    if (cfg.gown) piv.visible = false;
+  const frames = { down: [], up: [], right: [], left: [] }, tips = {};
+  for (const dir of ['down', 'up', 'right']) for (let f = 0; f < 3; f++) for (let w = 0; w < 2; w++) {
+    const r = drawChar(cfg, dir, f, w);
+    frames[dir].push(tex(r.c));
+    if (dir === 'right') frames.left.push(tex(flip(r.c)));
+    if (f === 0 && w === 0) { tips[dir] = r.tip; if (dir === 'right') tips.left = r.tip ? [SW - 1 - r.tip[0], r.tip[1]] : null; }
   }
-  if (cfg.gown) {
-    const t = tex(spriteRows(['GgGgGgGgGgGgGgGg', 'gGgGgwgGgGgGgwgG', 'gggGgggggGgggggg', 'GgggggGgggggGggg', 'gggGgggwgggGgggg', 'ggggggGggggggGgg', 'gGggggggggGggggg', 'gggggwgggggggwgg', 'DgDDgDDgDDgDDgDD', 'yyyyyyyyyyyyyyyy'], pal), true);
-    addMesh(rig, CYL(0.12, 0.3, 0.5, 14), new THREE.MeshLambertMaterial({ map: t }), 0, 0.25, 0);
-  } else if (cfg.male) {
-    const t = tex(spriteRows(['GgGgGgGgGgGgGgGg', 'gDgDgDgDgDgDgDgD', 'DDDDDDDDDDDDDDDD'], pal), true);
-    addMesh(rig, new THREE.CylinderGeometry(0.125, 0.15, 0.1, 12, 1, true), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }), 0, 0.27, 0);
-  } else {
-    const t = tex(spriteRows(['GgGgGgGgGgGgGgGg', 'gGgDgGgDgGgDgGgD', 'gDgggDgggDgggDgg', 'DgDDgDDgDDgDDgDD', 'D.D.D.D.D.D.D.D.'], pal), true);
-    addMesh(rig, new THREE.CylinderGeometry(0.11, 0.19, 0.16, 12, 1, true), new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide }), 0, 0.25, 0);
-  }
-  const tw = cfg.male ? 0.23 : 0.2;
-  const tFront = lamb(spriteRows(TORSO[cfg.torso || (cfg.male ? 'tunic' : 'vneck')], pal));
-  const tBack = lamb(spriteRows(['gGggggGg', 'gGgggGgg', 'ggGgggGg', 'gGggGggg', 'gggggGgg', 'DDDDDDDD', 'DDDDDDDD'], pal));
-  const tSide = lamb(spriteRows(['ggGg', 'gGgg', 'gGgG', 'ggGg', 'gGgg', 'DDDD', 'DDDD'], pal));
-  const tTop = lamb(spriteRows(['gGGg', 'gggg'], pal));
-  addMesh(rig, BOX(tw, 0.17, 0.13), [tSide, tSide, tTop, tTop, tBack, tFront], 0, 0.385, 0);
-  for (const s of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(s * (tw / 2 + 0.035), 0.46, 0);
-    addMesh(piv, BOX(0.055, 0.18, 0.055), cfg.sleeves ? flat(pal.g) : skin, 0, -0.09, 0);
-    if (cfg.sleeves) addMesh(piv, BOX(0.05, 0.04, 0.05), skin, 0, -0.18, 0);
-    rig.add(piv); arms.push(piv);
-  }
-  addMesh(rig, BOX(0.06, 0.04, 0.06), skin, 0, 0.485, 0);
-  const H = headCanvases(cfg.style, cfg.beard, pal);
-  addMesh(rig, BOX(0.3, 0.28, 0.27), [lamb(H.side), lamb(H.sideFlip), lamb(H.top), skin, lamb(H.back), lamb(H.front)], 0, 0.64, 0);
-  const hairMat = flat(pal.h);
-  if (cfg.style === 'braids') {
-    addMesh(rig, BOX(0.09, 0.045, 0.04), flat(pal.G), 0, 0.6, 0.145);
-    addMesh(rig, BOX(0.065, 0.22, 0.05), lamb(spriteRows(['Hh', 'hH', 'Hh', 'hH', 'Hh', 'hH', 'Hh', 'dd'], pal)), 0, 0.47, 0.155);
-  } else if (cfg.style === 'long') {
-    addMesh(rig, BOX(0.3, cfg.gown ? 0.5 : 0.36, 0.045), lamb(spriteRows(['hHhhHhhHhh', 'hHhhHhhHhh', 'hhHhhHhhHh', 'hhHhhHhhHh', 'dhhHhhdhHh', 'd.hd.hh.dh'], pal)), 0, cfg.gown ? 0.42 : 0.5, 0.155);
-  } else if (cfg.style === 'bun') {
-    addMesh(rig, BOX(0.13, 0.11, 0.11), hairMat, 0, 0.8, 0.08);
-  }
-  if (cfg.crown) {
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; addMesh(rig, BOX(0.045, i % 2 ? 0.07 : 0.12, 0.02), MAT.gold, Math.sin(a) * 0.14, 0.81 + (i % 2 ? 0 : 0.025), Math.cos(a) * 0.13, { ry: a }); }
-    addMesh(rig, GEO.octa, new THREE.MeshBasicMaterial({ color: 0xff8ab8 }), 0, 0.85, -0.14, { s: [0.03, 0.04, 0.02] });
-    addMesh(rig, GEO.octa, new THREE.MeshBasicMaterial({ color: 0x8fd3ff }), 0.1, 0.83, -0.1, { s: [0.02, 0.03, 0.02] });
-    addMesh(rig, GEO.octa, new THREE.MeshBasicMaterial({ color: 0x8fd3ff }), -0.1, 0.83, -0.1, { s: [0.02, 0.03, 0.02] });
-  }
-  if (cfg.acc === 'flowers') {
-    const cols = ['#f29fc4', '#ffd86a', '#ffffff', '#b9a3ff', '#8fd3ff'];
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; addMesh(rig, BOX(0.04, 0.035, 0.04), i % 2 ? flat('#4c9a3f') : new THREE.MeshBasicMaterial({ color: cols[(i / 2) % 5 | 0] }), Math.sin(a) * 0.155, 0.785, Math.cos(a) * 0.14, { ry: a }); }
-  } else if (cfg.acc === 'circlet') {
-    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; addMesh(rig, BOX(0.035, 0.018, 0.01), MAT.gold, Math.sin(a) * 0.156, 0.74, Math.cos(a) * 0.141, { ry: a }); }
-    addMesh(rig, GEO.octa, new THREE.MeshBasicMaterial({ color: 0xfff4c8 }), 0, 0.745, -0.145, { s: [0.035, 0.045, 0.015] });
-    const gl = glowSprite(0xfff0b0, 0.18, 0.8); gl.position.set(0, 0.745, -0.15); rig.add(gl);
-  }
-  if (cfg.buckler) {
-    addMesh(rig, new THREE.CylinderGeometry(0.11, 0.11, 0.025, 10), flat('#8b5a2b'), 0, 0.38, 0.1, { rx: Math.PI / 2 });
-    addMesh(rig, new THREE.CylinderGeometry(0.04, 0.04, 0.03, 8), MAT.gold, 0, 0.38, 0.115, { rx: Math.PI / 2 });
-  }
-  const ws = cfg.wingScale || 1, wingTex = tex(WING2D.side[0]), wingTexR = tex(flip(WING2D.side[0]));
-  for (const s of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(s * 0.03, 0.43, 0.075);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.66 * ws, 0.53 * ws), new THREE.MeshBasicMaterial({ map: s < 0 ? wingTex : wingTexR, color: cfg.wing || '#ffffff', transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-    plane.rotation.x = -0.12; plane.position.y = (ws - 1) * 0.12;
-    piv.add(plane); rig.add(piv); wings.push(piv);
-  }
-  const out = { root, rig, legs, arms, wings, cfg, phase: Math.random() * 10 };
-  if (cfg.item === 'staff') {
-    const staff = new THREE.Group(); staff.position.set(0.17, 0, -0.05);
-    addMesh(staff, CYL(0.016, 0.02, 0.95, 5), flat('#7a4e26'), 0, 0.5, 0);
-    addMesh(staff, BOX(0.07, 0.03, 0.03), flat('#5c3a1c'), 0, 0.97, 0);
-    const crystalCol = cfg.starcut ? 0xffe08a : 0x9ff0d8;
-    const crystal = addMesh(staff, new THREE.OctahedronGeometry(0.055, 0), new THREE.MeshBasicMaterial({ color: crystalCol }), 0, 1.04, 0, { shadow: false }); crystal.scale.y = 1.4;
-    const glow = glowSprite(crystalCol, 0.4, 0.8); glow.position.y = 1.04; staff.add(glow);
-    rig.add(staff); Object.assign(out, { staff, crystal, glow });
-  } else if (cfg.item) {
-    const it = makeHandItem(cfg.item); it.position.y = -0.17; arms[1].add(it);
-  }
-  if (cfg.sword) { const sw = makeSword(cfg.sword); sw.position.y = -0.17; sw.rotation.x = -Math.PI / 2; arms[0].add(sw); out.sword = sw; }
-  root.traverse(o => { if (o.isMesh && wings.every(w => !w.children.includes(o))) o.castShadow = true; });
-  return out;
+  const h = 1.05 * (cfg.scale || 1), w = h * SW / SH;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: frames.down[0], transparent: true, alphaTest: 0.08 }));
+  sprite.center.set(0.5, 0); sprite.scale.set(w, h, 1);
+  const root = new THREE.Group(); root.add(sprite);
+  const shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); shadow.rotation.x = -Math.PI / 2; shadow.scale.setScalar(cfg.scale || 1); root.add(shadow);
+  const crystal = new THREE.Object3D(); root.add(crystal);
+  const glow = glowSprite(cfg.starcut ? 0xffe08a : cfg.item === 'scepter' ? 0xffe8a0 : 0xffb0c8, 0.32, 0.75); crystal.add(glow);
+  return { root, sprite, shadow, frames, tips, cfg, w, h, crystal, glow, staff: crystal, sword: null, phase: Math.random() * 10 };
 }
+// Picks the sprite that matches where the fairy faces relative to the camera.
 function animateRig(r, a) {
-  const sw = a.moving && a.flyH < 0.3 ? Math.sin(a.walkT * 11) * 0.7 : 0;
-  r.legs[0].rotation.x = a.flyH > 0.3 ? 0.35 : sw; r.legs[1].rotation.x = a.flyH > 0.3 ? 0.5 : -sw;
-  r.arms[0].rotation.x = a.swingT > 0 ? 2.6 - (1 - a.swingT / 0.35) * 2.2 : -sw * 0.8 + (a.armL || 0);
-  r.arms[1].rotation.x = a.castT > 0 ? 1.2 : sw * 0.5 + (a.armR || 0);
-  const fa = 0.3 + (Math.sin(a.flapT) * 0.5 + 0.5) * 0.9;
-  r.wings[0].rotation.y = fa; r.wings[1].rotation.y = -fa;
-  if (r.staff) r.staff.rotation.x = a.castT > 0 ? -0.5 : 0;
+  const face = r.root.rotation.y; r.root.rotation.y = 0;
+  const vx = r.root.position.x - camera.position.x, vz = r.root.position.z - camera.position.z;
+  const vy = Math.atan2(-vx, -vz), rel = angDiff(vy, face);
+  const dir = Math.abs(rel) < Math.PI / 4 ? 'up' : Math.abs(rel) > Math.PI * 0.75 ? 'down' : rel > 0 ? 'left' : 'right';
+  const walk = a.moving && a.flyH < 0.3 ? [1, 0, 2, 0][Math.floor(a.walkT * 8) % 4] : 0;
+  const t = r.frames[dir][walk * 2 + (Math.sin(a.flapT) > 0 ? 0 : 1)];
+  if (r.sprite.material.map !== t) r.sprite.material.map = t;
+  r.shadow.position.y = -r.root.position.y + 0.012;
+  const tip = r.tips[dir];
+  r.glow.visible = !!tip;
+  if (tip) {
+    const lx = (tip[0] + 0.5 - SW / 2) / SW * r.w, ly = (SH - tip[1] - 0.5) / SH * r.h;
+    r.crystal.position.set(Math.cos(vy) * lx, ly, -Math.sin(vy) * lx);
+  }
 }
 
 /* ---------- particles ---------- */
@@ -1007,7 +982,7 @@ function buildWorld3D(baked) {
 
   const all = W.trees.slice();
   const R = mulberry32(W.seed ^ 0x9e3779b9);
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 1100; i++) {
     const x = -12 + R() * (MW + 24), z = -12 + R() * (MH + 24);
     if (x > 0.5 && x < MW - 0.5 && z > 0.5 && z < MH - 0.5) continue;
     all.push({ x, z, kind: R() < .4 ? 'pine' : 'oak', s: 0.9 + R() * 0.5, rot: R() * 6.28, v: R() });
@@ -1129,7 +1104,7 @@ function buildPalace() {
   addMesh(g, GEO.octa, MAT.crystal, 0, 2.0, qz - 1.05, { s: [0.18, 0.28, 0.18], shadow: false });
   addObs(SPOTS.queen[0], SPOTS.queen[1], 1.25, 'dais', 1.2);
   // moonglass pillars along the avenue
-  for (const z of [14.5, 16.5, 18.5]) for (const x of [34.4, 38.6]) {
+  for (let z = 19; z <= 37; z += 4) for (const x of [PAL.x - 2.1, PAL.x + 2.1]) {
     addMesh(WORLD, CYL(0.2, 0.26, 2.3, 8), MAT.stone, x, 1.15, z);
     addMesh(WORLD, BOX(0.5, 0.15, 0.5), MAT.gold, x, 2.35, z);
     addMesh(WORLD, GEO.octa, MAT.crystal, x, 2.75, z, { s: [0.17, 0.28, 0.17], shadow: false });
@@ -1193,15 +1168,15 @@ const NPC_DEFS = [
   { id: 'fennel', name: 'Fennel', role: 'Tasks', color: '#f2cf5b', at: SPOTS.fennel, home: 'still', cfg: { skin: 'tan', hair: ['#a4492a', '#d0703f', '#6e2a17'], style: 'long', outfit: ['#d4a72c', '#f2cf5b', '#9a7417'], torso: 'satchel', wing: '#c9ffe6', item: 'lantern' } },
   { id: 'bram', name: 'Bram', role: 'Forgesmith', color: '#ff9a40', at: SPOTS.bram, home: 'still', face: -Math.PI / 2, cfg: { male: true, skin: 'deep', hair: ['#2a2220', '#4a3c36', '#151010'], style: 'short', beard: true, outfit: ['#4b4f57', '#6e7480', '#2c2f35'], torso: 'apron', wing: '#ffd9a0', item: 'hammer', scale: 1.12, eyes: '#1a1424' } },
   { id: 'lune', name: 'Lune', role: 'Fashion', color: '#f29fc4', at: SPOTS.lune, home: 'still', face: Math.PI / 2, cfg: { skin: 'peach', hair: ['#8f6ad1', '#b997ef', '#5e3f9a'], style: 'bun', outfit: ['#c4507a', '#ee8ab0', '#86304f'], wing: '#ffc8e0', item: 'ribbon' } },
-  { id: 'queen', name: 'Queen Aurelia', role: 'Queen of All Fairies', color: '#f2c94c', at: SPOTS.queen, home: 'still', float: 0.32, cfg: { skin: 'brown', hair: ['#efe6d2', '#ffffff', '#c9bc9c'], style: 'long', outfit: ['#d8ccff', '#f6f2ff', '#8e7cd0'], torso: 'gown', gown: true, crown: true, wing: '#ffe08a', wingScale: 1.7, item: 'scepter', scale: 1.42, eyes: '#1a1424' } },
-  { id: 'thorne', name: 'Thorne', role: 'Palace guard', color: '#a8c4e6', at: [34.0, 12.8], home: 'still', cfg: { male: true, skin: 'fair', hair: ['#d8b45a', '#f2d98a', '#a8853a'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1 } },
-  { id: 'ash', name: 'Ash', role: 'Palace guard', color: '#a8c4e6', at: [39.0, 12.8], home: 'still', cfg: { male: true, skin: 'brown', hair: ['#3a2618', '#5a3c26', '#20140c'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1, eyes: '#1a1424' } },
-  { id: 'moss', name: 'Moss', role: 'Villager', color: '#9cc452', at: [33.5, 23.5], home: 'village', cfg: { male: true, skin: 'olive', hair: ['#4f8a3a', '#7cb85a', '#2f5a22'], style: 'short', outfit: ['#9a6a3a', '#c99a5a', '#6a4422'], wing: '#e6ffd0' } },
-  { id: 'briar', name: 'Briar', role: 'Villager', color: '#f294c0', at: [40, 24], home: 'village', cfg: { skin: 'deep', hair: ['#d9649a', '#f294c0', '#9a3a66'], style: 'long', outfit: ['#2f8a86', '#5cc0ba', '#1d5a58'], wing: '#ffd6ea', eyes: '#1a1424' } },
-  { id: 'dew', name: 'Dew', role: 'Villager', color: '#90d0f4', at: [34, 31], home: 'village', fly: true, cfg: { skin: 'peach', hair: ['#5aa8d8', '#90d0f4', '#2f6c98'], style: 'bun', outfit: ['#cfeee0', '#f2fff8', '#8cc4ae'], wing: '#d6f4ff' } },
-  { id: 'hazel', name: 'Hazel', role: 'Villager', color: '#c08ad0', at: [41, 31], home: 'village', cfg: { skin: 'tan', hair: ['#2a2220', '#4a3c36', '#151010'], style: 'short', outfit: ['#7a3f8a', '#a868b8', '#4e2458'], wing: '#f0e0ff' } },
-  { id: 'sorrel', name: 'Sorrel', role: 'Villager', color: '#ec9450', at: [33, 16], home: 'palace', fly: true, cfg: { male: true, skin: 'fair', hair: ['#c8642a', '#ec9450', '#8a3e18'], style: 'short', outfit: ['#3a6ab0', '#6c98d8', '#24447a'], wing: '#fff0d0' } },
-  { id: 'pell', name: 'Pell', role: 'Elder of the village', color: '#e6e6e6', at: [40, 17], home: 'palace', cfg: { male: true, skin: 'deep', hair: ['#d8d8d8', '#ffffff', '#a8a8a8'], style: 'short', beard: true, outfit: ['#3f7a4a', '#6aa874', '#264d2e'], wing: '#f0fff0', eyes: '#1a1424' } },
+  { id: 'queen', name: 'Queen Aurelia', role: 'Queen of All Fairies', color: '#f2c94c', at: SPOTS.queen, home: 'still', float: 0.32, cfg: { skin: 'brown', hair: ['#efe6d2', '#ffffff', '#c9bc9c'], style: 'long', outfit: ['#d8ccff', '#f6f2ff', '#8e7cd0'], torso: 'gown', gown: true, crown: true, wing: '#ffe08a', wingScale: 1.3, item: 'scepter', scale: 1.42, eyes: '#1a1424' } },
+  { id: 'thorne', name: 'Thorne', role: 'Palace guard', color: '#a8c4e6', at: [58, 14.8], home: 'still', cfg: { male: true, skin: 'fair', hair: ['#d8b45a', '#f2d98a', '#a8853a'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1 } },
+  { id: 'ash', name: 'Ash', role: 'Palace guard', color: '#a8c4e6', at: [63, 14.8], home: 'still', cfg: { male: true, skin: 'brown', hair: ['#3a2618', '#5a3c26', '#20140c'], style: 'short', outfit: ['#6f8fb8', '#a8c4e6', '#3e5578'], sleeves: true, wing: '#dfeeff', item: 'spear', scale: 1.1, eyes: '#1a1424' } },
+  { id: 'moss', name: 'Moss', role: 'Villager', color: '#9cc452', at: V(-2.5, -2.5), home: 'village', cfg: { male: true, skin: 'olive', hair: ['#4f8a3a', '#7cb85a', '#2f5a22'], style: 'short', outfit: ['#9a6a3a', '#c99a5a', '#6a4422'], wing: '#e6ffd0' } },
+  { id: 'briar', name: 'Briar', role: 'Villager', color: '#f294c0', at: V(4, -2), home: 'village', cfg: { skin: 'deep', hair: ['#d9649a', '#f294c0', '#9a3a66'], style: 'long', outfit: ['#2f8a86', '#5cc0ba', '#1d5a58'], wing: '#ffd6ea', eyes: '#1a1424' } },
+  { id: 'dew', name: 'Dew', role: 'Villager', color: '#90d0f4', at: V(-2, 5), home: 'village', fly: true, cfg: { skin: 'peach', hair: ['#5aa8d8', '#90d0f4', '#2f6c98'], style: 'bun', outfit: ['#cfeee0', '#f2fff8', '#8cc4ae'], wing: '#d6f4ff' } },
+  { id: 'hazel', name: 'Hazel', role: 'Villager', color: '#c08ad0', at: V(5, 5), home: 'village', cfg: { skin: 'tan', hair: ['#2a2220', '#4a3c36', '#151010'], style: 'short', outfit: ['#7a3f8a', '#a868b8', '#4e2458'], wing: '#f0e0ff' } },
+  { id: 'sorrel', name: 'Sorrel', role: 'Villager', color: '#ec9450', at: [57, 20], home: 'palace', fly: true, cfg: { male: true, skin: 'fair', hair: ['#c8642a', '#ec9450', '#8a3e18'], style: 'short', outfit: ['#3a6ab0', '#6c98d8', '#24447a'], wing: '#fff0d0' } },
+  { id: 'pell', name: 'Pell', role: 'Elder of the village', color: '#e6e6e6', at: [64, 21], home: 'palace', cfg: { male: true, skin: 'deep', hair: ['#d8d8d8', '#ffffff', '#a8a8a8'], style: 'short', beard: true, outfit: ['#3f7a4a', '#6aa874', '#264d2e'], wing: '#f0fff0', eyes: '#1a1424' } },
 ];
 const VILLAGER_LINES = {
   moss: ['The mushrooms grew a whole inch overnight. Storm rain does that.', "If a thornling corners you, take to the air. They can't follow you up there."],
@@ -1294,14 +1269,14 @@ function freshStory() {
 const swordKind = () => S.items.has('moon') ? 'moon' : S.items.has('thorn') ? 'thorn' : null;
 function playerCfg() {
   const o = OUTFITS.find(x => x.id === S.outfit) || OUTFITS[0];
-  return { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', outfit: o.c, item: 'staff', wing: (WINGS.find(w => w.id === S.wing) || WINGS[0]).c, acc: S.acc, buckler: S.items.has('buckler'), starcut: S.items.has('starcut'), sword: swordKind() };
+  return { skin: 'fair', hair: ['#7b4a2b', '#b07a45', '#4a2a17'], style: 'braids', outfit: o.c, item: 'wand', vines: true, eyes: '#4f8a3a', wing: (WINGS.find(w => w.id === S.wing) || WINGS[0]).c, acc: S.acc, buckler: S.items.has('buckler'), starcut: S.items.has('starcut'), sword: swordKind() };
 }
 let FAIRY = null;
 function rebuildPlayer() {
   if (FAIRY) scene.remove(FAIRY.root);
   FAIRY = buildCharacter(playerCfg());
   scene.add(FAIRY.root);
-  const crystalCol = S.items.has('starcut') ? 0xffe08a : 0x9ff0d8;
+  const crystalCol = S.items.has('starcut') ? 0xffe08a : 0xffb0c8;
   VM.crystal.material.color.setHex(crystalCol); VM.glow.material.color.setHex(crystalCol); STAFF_LIGHT.color.setHex(crystalCol);
   VM.swords.thorn.visible = swordKind() === 'thorn'; VM.swords.moon.visible = swordKind() === 'moon';
   if (player) player.maxHp = S.items.has('buckler') ? 7 : 5;
@@ -1353,7 +1328,7 @@ function makeShard() {
   return g;
 }
 let state = 'title', time = 0, runTime = 0, shake = 0, seed = 0, calmed = 0, elderToastT = 0, lastTs = 0, respawnT = 40;
-let viewMode = 'fp', yaw = 0, pitch = 0;
+let viewMode = 'tp', yaw = 0, pitch = 0;
 let player, petals = [], enemies = [], pickups = [], projectiles = [], blooms = [], shards = [];
 function clearDynamic() {
   for (const o of [...petals, ...enemies, ...pickups, ...projectiles, ...blooms, ...shards]) if (o.obj) scene.remove(o.obj);
@@ -1373,7 +1348,7 @@ function newGame(sd) {
   player = { x: W.sx + 0.5, z: W.sy + 0.5, hp: 5, maxHp: 5, energy: 100, stamina: 100, running: false, winded: false, flying: false, flyH: 0, kx: 0, kz: 0, inv: 0, castCd: 0, castT: 0, swingT: 0, swingCd: 0, swingHit: false, walkT: 0, moving: false, flapT: 0, face: 0, safe: null };
   player.safe = { x: player.x, z: player.z };
   rebuildPlayer();
-  yaw = 0.35; pitch = viewMode === 'fp' ? 0.05 : -0.22;
+  yaw = 0.35; pitch = viewMode === 'fp' ? 0.05 : -0.42;
   petals = W.petalTiles.map((t, i) => {
     const obj = new THREE.Group(); obj.position.set(t.x + 0.5, 0, t.y + 0.5);
     const glow = glowSprite(0xd2c3ff, 0.9, 0.7); glow.position.y = 0.55;
@@ -1576,7 +1551,7 @@ function pause() {
 }
 function resume() { play(resumeState); }
 function startFresh() { newGame((Math.random() * 4294967296) >>> 0); resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); }
-$('btnStart').onclick = () => { viewMode = 'fp'; pitch = 0.05; resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); };
+$('btnStart').onclick = () => { viewMode = 'tp'; pitch = -0.42; resumeState = 'play'; play(); toast('Fennel is waving at you from her notice board.', 3200); };
 $('btnResume').onclick = resume;
 $('btnNewP').onclick = startFresh;
 $('btnRetry').onclick = () => { newGame(seed); resumeState = 'play'; play(); };
@@ -1804,12 +1779,11 @@ function openFashion() {
   });
 }
 function drawFashionPreview() {
-  const o = OUTFITS.find(x => x.id === S.outfit), pal = { ...CP, g: o.c[0], G: o.c[1], D: o.c[2] };
-  const spr = sprites2D(pal), wing = (WINGS.find(w => w.id === S.wing) || WINGS[0]).c;
+  const cfg = playerCfg();
   for (const [id, dir] of [['fvFront', 'down'], ['fvBack', 'up']]) {
     const c = $(id); if (!c) continue;
-    const g = c.getContext('2d'); g.clearRect(0, 0, 32, 32);
-    drawFairy2D(g, 8, 7, dir, spr, 0, { wing, acc: S.acc, crystal: S.items.has('starcut') ? '#ffe08a' : null });
+    c.width = SW; c.height = SH;
+    c.getContext('2d').drawImage(drawChar(cfg, dir, 0, 0).c, 0, 0);
   }
 }
 
@@ -1897,7 +1871,7 @@ function update(dt) {
     respawnT -= dt;
     if (respawnT <= 0) {
       respawnT = 40;
-      if (enemies.filter(e => !e.dead).length < 10 && W.ecand.length) {
+      if (enemies.filter(e => !e.dead).length < 18 && W.ecand.length) {
         for (let tries = 0; tries < 30; tries++) { const c = W.ecand[Math.floor(Math.random() * W.ecand.length)]; if (Math.hypot(c.x - player.x, c.y - player.z) > 14) { enemies.push(spawnEnemy(c.x, c.y)); break; } }
       }
     }
@@ -2075,8 +2049,8 @@ function updateVisuals(dt) {
   const glowA = Math.max(0, p.castT) / 0.2;
   FAIRY.glow.scale.setScalar(0.4 + glowA * 0.5); VM.glow.scale.setScalar(0.28 + glowA * 0.4);
   const blink = p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0 && state === 'play';
-  FAIRY.root.visible = !blink && state !== 'over';
-  FAIRY.staff.visible = viewMode === 'tp' || state === 'title';
+  FAIRY.root.visible = !blink && state !== 'over' && (viewMode === 'tp' || state === 'title');
+  
   if (FAIRY.sword) FAIRY.sword.visible = viewMode === 'tp' || state === 'title';
   const fpOn = viewMode === 'fp' && state !== 'title' && state !== 'over';
   VM.vm.visible = fpOn; VM.sv.visible = fpOn && !!swordKind();
@@ -2101,20 +2075,20 @@ function updateVisuals(dt) {
   // camera
   if (state === 'title') yaw += dt * 0.18;
   const camMode = state === 'title' ? 'tp' : viewMode;
-  const head = V3c.set(p.x, p.flyH + 0.62, p.z);
-  const fov = 72 + (p.running ? 8 : 0);
+  const head = V3c.set(p.x, p.flyH + 0.75, p.z);
+  const fov = (viewMode === 'fp' ? 72 : 62) + (p.running ? 8 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   if (camMode === 'fp') {
     const step = p.moving && p.flyH < 0.3 ? Math.sin(p.walkT * (p.running ? 16 : 11)) * (p.running ? 0.025 : 0.015) : 0;
-    camera.position.set(p.x, p.flyH + bob + 0.66 + step, p.z);
+    camera.position.set(p.x, p.flyH + bob + 0.86 + step, p.z);
     camera.rotation.set(pitch, yaw, 0);
     VM.vm.position.set(0.2 + Math.sin(p.walkT * 5.5) * (p.moving ? 0.01 : 0), -0.2 + Math.abs(step) * 0.6, -0.38 - Math.max(0, p.castT) * 0.25);
     const k = p.swingT > 0 ? 1 - p.swingT / 0.35 : 0;
     VM.sv.rotation.set(p.swingT > 0 ? 0.9 - k * 2.2 : -0.25, 0, p.swingT > 0 ? 0.6 - k * 0.9 : -0.25);
   } else {
-    const pt = state === 'title' ? -0.18 : pitch, dist = state === 'title' ? 2.2 : 2.4;
+    const pt = state === 'title' ? -0.3 : pitch, dist = state === 'title' ? 4.2 : 5.4;
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(state === 'title' ? 0 : 0.38);
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(0);
     camera.position.copy(head).addScaledVector(dir, -dist).add(right);
     camera.position.y = Math.max(0.18, camera.position.y);
     camera.lookAt(head.clone().add(right));
@@ -2132,7 +2106,7 @@ function updateTags() {
   for (const n of NPCS) {
     const d = Math.hypot(n.x - player.x, n.z - player.z);
     if (!show || d > 9 || n === dlgNPC) { n.tag.hidden = true; continue; }
-    TAG_V.set(n.x, n.flyH + 0.95 * (n.def.cfg.scale || 1) + 0.15, n.z).project(camera);
+    TAG_V.set(n.x, n.flyH + 1.12 * (n.def.cfg.scale || 1) + 0.12, n.z).project(camera);
     if (TAG_V.z > 1 || TAG_V.z < -1 || Math.abs(TAG_V.x) > 1.1 || Math.abs(TAG_V.y) > 1.1) { n.tag.hidden = true; continue; }
     n.tag.hidden = false;
     n.tag.style.left = `${(TAG_V.x + 1) / 2 * W2}px`; n.tag.style.top = `${(1 - TAG_V.y) / 2 * H2}px`;
@@ -2189,7 +2163,7 @@ function drawHUD() {
     hctx.fillStyle = Math.abs(rel) > 1.4 ? '#f4a55d' : '#f2c94c'; hctx.fillRect(mx - 1, cy - 2, 3, 5); hctx.fillRect(mx - 2, cy, 5, 1);
     drawText(`${Math.round(dist)}m`, mx - 6, cy + 5, '#f1e4c2');
   }
-  const s = HVW >= 330 ? 1 : 0.5, mw = Math.round(MW * s), mh = Math.round(MH * s);
+  const s = HVW >= 600 ? 1 : 0.5, mw = Math.round(MW * s), mh = Math.round(MH * s);
   const mx = HVW - mw - 5, my = Math.ceil(46 / HSCALE);
   hctx.fillStyle = '#120c08'; hctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
   hctx.fillStyle = '#5b3a22'; hctx.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
@@ -2203,21 +2177,19 @@ function drawHUD() {
 }
 
 /* ---------- title portraits ---------- */
-const PORTRAITS = [['pFront', 'down'], ['pSide', 'right'], ['pBack', 'up']].map(([id, dir]) => ({ g: $(id).getContext('2d'), dir }));
+const PORTRAITS = [['pFront', 'down'], ['pSide', 'right'], ['pBack', 'up']].map(([id, dir]) => {
+  const c = $(id); c.width = SW; c.height = SH;
+  return { g: c.getContext('2d'), frames: [0, 1].map(fl => drawChar(TITLE_CFG, dir, 0, fl).c) };
+});
 function renderPortraits() {
-  const flap = [0, 1, 2, 1][Math.floor(time * 3.5) % 4];
-  for (const pt of PORTRAITS) {
-    const g = pt.g, by = 7 + Math.round(Math.sin(time * 2) * 0.6);
-    g.clearRect(0, 0, 32, 32);
-    g.fillStyle = 'rgba(12,28,14,0.5)'; g.fillRect(11, 29, 10, 1); g.fillRect(12, 30, 8, 1);
-    drawFairy2D(g, 8, by, pt.dir, SPR2D, flap, { glow: pt.dir === 'right' ? (Math.sin(time * 3) + 1) * 0.3 : 0 });
-  }
+  const flap = Math.floor(time * 3) % 2;
+  for (const pt of PORTRAITS) { pt.g.clearRect(0, 0, SW, SH); pt.g.drawImage(pt.frames[flap], 0, 0); }
 }
 
 /* ---------- loop / resize / boot ---------- */
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   HSCALE = w >= 1800 ? 3 : 2;
