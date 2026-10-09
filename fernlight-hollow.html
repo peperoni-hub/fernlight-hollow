@@ -24,7 +24,7 @@
 html,body{height:100%}
 body{background:var(--night);color:var(--parchment);font-family:var(--font-display);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
 #stage{position:fixed;inset:0;overflow:hidden;background:var(--night)}
-#view,#hud{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#view,#hud{position:absolute;left:0;top:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 #hud{pointer-events:none}
 
 #bar{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:6px;z-index:5}
@@ -707,15 +707,58 @@ function bakeGround() {
 
 /* ---------- three.js setup ---------- */
 const view = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.BasicShadowMap;
+// Pixel-art pass: the scene renders small, then gets outlines, a limited dithered palette and a little extra color.
+let PIX_RT = null;
+const POST_MAT = new THREE.ShaderMaterial({
+  uniforms: { tColor: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2(1, 1) }, near: { value: 0.06 }, far: { value: 420 }, levels: { value: 12 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float near; uniform float far; uniform float levels;
+    varying vec2 vUv;
+    float lin(float z) { return near * far / (far - z * (far - near)); }
+    float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+    float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+    void main() {
+      vec2 px = 1.0 / res;
+      vec3 c = texture2D(tColor, vUv).rgb;
+      float d = lin(texture2D(tDepth, vUv).x);
+      float dn = max(max(lin(texture2D(tDepth, vUv + vec2(px.x, 0.0)).x), lin(texture2D(tDepth, vUv - vec2(px.x, 0.0)).x)),
+                     max(lin(texture2D(tDepth, vUv + vec2(0.0, px.y)).x), lin(texture2D(tDepth, vUv - vec2(0.0, px.y)).x)));
+      float edge = step(0.07 * d + 0.12, dn - d) * (1.0 - smoothstep(22.0, 55.0, d));
+      c *= 1.0 - 0.5 * edge;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.2);
+      c = (c - 0.5) * 1.06 + 0.5;
+      c = floor(c * levels + 0.5 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.9) / levels;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const POST_SCENE = new THREE.Scene(), POST_CAM = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+POST_SCENE.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), POST_MAT));
+function setupPixelTarget(w, h) {
+  if (PIX_RT) { PIX_RT.depthTexture.dispose(); PIX_RT.dispose(); }
+  PIX_RT = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  PIX_RT.texture.generateMipmaps = false;
+  PIX_RT.depthTexture = new THREE.DepthTexture(w, h);
+  PIX_RT.depthTexture.type = THREE.UnsignedIntType;
+  POST_MAT.uniforms.tColor.value = PIX_RT.texture; POST_MAT.uniforms.tDepth.value = PIX_RT.depthTexture;
+  POST_MAT.uniforms.res.value.set(w, h);
+}
+function renderPixel() {
+  POST_MAT.uniforms.near.value = camera.near; POST_MAT.uniforms.far.value = camera.far;
+  renderer.setRenderTarget(PIX_RT); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(POST_SCENE, POST_CAM);
+}
 const scene = new THREE.Scene();
 const FOG_COL = new THREE.Color('#9cc4b0');
 scene.fog = new THREE.Fog(FOG_COL, 16, 70);
 scene.background = FOG_COL;
-const camera = new THREE.PerspectiveCamera(62, 1, 0.04, 420);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.06, 420);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x1e3a2a, 0.7));
@@ -2412,7 +2455,7 @@ function drawHUD() {
     hctx.fillStyle = Math.abs(rel) > 1.4 ? '#f4a55d' : '#f2c94c'; hctx.fillRect(mx - 1, cy - 2, 3, 5); hctx.fillRect(mx - 2, cy, 5, 1);
     drawText(`${Math.round(dist)}m`, mx - 6, cy + 5, '#f1e4c2');
   }
-  const s = HVW >= 600 ? 1 : 0.5, mw = Math.round(MW * s), mh = Math.round(MH * s);
+  const s = HVW >= 900 ? 1 : 0.5, mw = Math.round(MW * s), mh = Math.round(MH * s);
   const mx = HVW - mw - 5, my = Math.ceil(46 / HSCALE);
   hctx.fillStyle = '#120c08'; hctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
   hctx.fillStyle = '#5b3a22'; hctx.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
@@ -2437,12 +2480,15 @@ function renderPortraits() {
 
 /* ---------- loop / resize / boot ---------- */
 function resize() {
+  // one art pixel is about a 340th of the screen height, like the reference paintings
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(w, h, false);
+  const P = clamp(Math.round(h / 340), 2, 5), lw = Math.ceil(w / P), lh = Math.ceil(h / P);
+  renderer.setPixelRatio(1);
+  renderer.setSize(lw, lh, false);
+  for (const c of [view, hud]) { c.style.width = lw * P + 'px'; c.style.height = lh * P + 'px'; }
+  setupPixelTarget(lw, lh);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  HSCALE = w >= 1800 ? 3 : 2;
-  HVW = Math.ceil(w / HSCALE); HVH = Math.ceil(h / HSCALE);
+  HSCALE = P; HVW = lw; HVH = lh;
   hud.width = HVW; hud.height = HVH; hctx.imageSmoothingEnabled = false;
 }
 addEventListener('resize', resize);
@@ -2450,7 +2496,7 @@ function loop(ts) {
   const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
   lastTs = ts;
   if (state !== 'paused') update(dt);
-  renderer.render(scene, camera);
+  renderPixel();
   drawHUD(); updateTags();
   $('obj').hidden = state === 'title' || state === 'shop';
   if (!playing()) { $('prompt').hidden = true; $('tTalk').hidden = true; }
