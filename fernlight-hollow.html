@@ -165,7 +165,7 @@ button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
       <figure><canvas id="pBack" width="32" height="32"></canvas><figcaption>Four braids, tied at the back</figcaption></figure>
     </div>
     <p>A storm swept through the hollow last night. The fairy village is shaken, the thornlings are stirring, and Queen Aurelia has sent for you.</p>
-    <p class="quiet">Talk to the fairies of the village. Bram forges blades, Lune keeps the finest wardrobe in the woods, and Fennel always knows what needs doing.</p>
+    <p class="quiet">Talk to the fairies of the village. Bram forges blades, Lune keeps the finest wardrobe in the woods, Rowan cooks, and Fennel always knows what needs doing. Every fairy has a gift, from fire and water to talking with animals. Yours is bloom magic: your staff turns thornlings back into flowers.</p>
     <dl class="keys">
       <dt><kbd>Mouse</kbd></dt><dd>Look around (click the woods to capture the mouse)</dd>
       <dt><kbd>WASD</kbd> <kbd>&larr;&uarr;&rarr;&darr;</kbd></dt><dd>Walk</dd>
@@ -1629,6 +1629,7 @@ function updateNPCs(dt, live) {
   for (const n of NPCS) {
     const d = n.def, dist = Math.hypot(p.x - n.x, p.z - n.z);
     n.flapT += dt * (n.flyH > 0.5 ? 16 : 3.5);
+    if (dist < 14 && state !== 'title' && Math.random() < dt * 0.5) powerFX(n.x, n.flyH + 0.6, n.z, POWERS[d.id].el, false);
     n.moving = false;
     if (live && d.home !== 'still' && state !== 'talk' && dist > 2.4) {
       if (n.tx == null) {
@@ -1755,6 +1756,7 @@ let viewMode = 'tp', yaw = 0, pitch = 0;
 let player, petals = [], enemies = [], pickups = [], projectiles = [], blooms = [], shards = [], forage = [];
 function clearDynamic() {
   for (const o of [...petals, ...enemies, ...pickups, ...projectiles, ...blooms, ...shards, ...forage]) if (o.obj) scene.remove(o.obj);
+  for (const fx of FX) scene.remove(fx.obj); FX.length = 0;
   for (const n of NPCS) n.tag.remove();
   for (const p of P) p.t = p.life;
 }
@@ -2021,7 +2023,10 @@ function say(text, choices) {
   sfx('talk');
   $('dlgText').textContent = text;
   const box = $('dlgChoices'); box.innerHTML = '';
-  (choices || [{ label: 'Goodbye', fn: closeDialog }]).forEach((c, i) => {
+  const list = (choices || [{ label: 'Goodbye', fn: closeDialog }]).slice();
+  const pw = dlgNPC && POWERS[dlgNPC.def.id], bye = list.findIndex(c => c.label === 'Goodbye');
+  if (pw && bye >= 0) list.splice(bye, 0, { label: `Show me your gift (${pw.name.toLowerCase()})`, fn: showPower });
+  list.forEach((c, i) => {
     const b = document.createElement('button'); b.className = 'choice'; b.type = 'button';
     b.innerHTML = `<kbd>${i + 1}</kbd>${esc(c.label)}`;
     b.onclick = () => c.fn();
@@ -2313,6 +2318,73 @@ function eat(id) {
   toast(`You ate the ${d.name}. ${d.desc}`, 2600);
 }
 
+/* ---------- fairy gifts (powers) ---------- */
+const POWER_LINES = {
+  fennel: 'Shh, listen. The sparrows say a thornling is napping down by the big lake.',
+  bram: 'Fire is just a friend that needs a firm hand. Watch the sparks dance.',
+  lune: 'I weave sunbeams into thread. That is where the shimmer in my dresses comes from.',
+  rowan: 'A little warmth, a little patience, and anything will grow. Even mushrooms for your stew.',
+  queen: 'Moonlight remembers everything it has ever touched. It is how I watch over all of you.',
+  thorne: 'The wind carries news faster than any fairy can fly.',
+  ash: 'Stone is slow to wake, but it never forgets a kindness.',
+  moss: 'Every leaf in the hollow knows my name. Well, most of them.',
+  briar: 'Water always finds a way. I just ask it nicely.',
+  dew: 'Frost is only water taking a little nap.',
+  hazel: 'The fireflies light up for me when I hum. Want to hear?',
+  sorrel: 'A tiny storm, for luck! Do not worry, it never rains on friends.',
+  pell: 'The old trees whisper about the storm. They say you are the one who will set things right.',
+};
+const FX = [];
+const PET_CANVAS = {};
+const petCanvas = k => PET_CANVAS[k] || (PET_CANVAS[k] = spriteRows(PETS[k][0], PETS[k][1]));
+function addFX(obj, x, y, z, life, kind, extra = {}) { obj.position.set(x, y, z); scene.add(obj); FX.push({ obj, x, y, z, t: 0, life, kind, ...extra }); }
+// Big shows happen when a fairy is asked; small puffs drift off them while you are nearby.
+function powerFX(x, y, z, el, big) {
+  const amt = big ? 1 : 0.12, R = Math.random, rnd = a => (R() - .5) * a, pick = a => a[R() * a.length | 0];
+  const many = (count, fn) => { for (let i = 0, n = Math.max(1, Math.round(count * amt)); i < n; i++) fn(i, R() * Math.PI * 2, n); };
+  switch (el) {
+    case 'fire': many(40, () => spawnP(x + rnd(0.6), y - 0.3, z + rnd(0.6), rnd(0.6), 1.6 + R() * 1.4, rnd(0.6), 1.1, pick(['#ff6a20', '#ffb030', '#fff0a0', '#e04020']), -0.4)); break;
+    case 'water': many(50, (i, a) => spawnP(x, y, z, Math.cos(a) * 1.4, 3 + R() * 1.2, Math.sin(a) * 1.4, 1.2, pick(['#5ab0ff', '#9ad8ff', '#ffffff']), 7)); break;
+    case 'leaves': case 'trees': many(45, (i, a) => { const r = 0.6 + R() * 0.6; spawnP(x + Math.cos(a) * r, y - 0.4 + R(), z + Math.sin(a) * r, -Math.sin(a) * 1.8, el === 'trees' ? -0.4 : 1.2, Math.cos(a) * 1.8, 1.6, pick(['#4c9a3f', '#82cc5c', '#b4d65a', el === 'trees' ? '#e09a3a' : '#2f6a2c']), 0); }); break;
+    case 'wind': many(50, (i, a) => spawnP(x + Math.cos(a) * 0.8, y - 0.5 + R() * 1.2, z + Math.sin(a) * 0.8, -Math.sin(a) * 3.5, 0.5, Math.cos(a) * 3.5, 0.9, pick(['#ffffff', '#dff2ff']), 0)); break;
+    case 'frost': many(55, () => spawnP(x + rnd(2.4), y + 1.4 + R(), z + rnd(2.4), rnd(0.2), -0.6, rnd(0.2), 2.2, pick(['#e8f8ff', '#bfe6ff', '#ffffff']), 0)); break;
+    case 'light': many(50, (i, a) => spawnP(x, y + 0.2, z, Math.cos(a) * 2.4, rnd(1.5), Math.sin(a) * 2.4, 0.9, pick(['#fff6c0', '#ffffff', '#ffd86a']), 0)); break;
+    case 'stars': many(40, () => spawnP(x + rnd(2), y - 0.4 + R(), z + rnd(2), rnd(0.2), 0.5 + R() * 0.4, rnd(0.2), 2.4, pick(['#ffe060', '#ffffa0', '#d8f0ff']), 0)); break;
+    case 'moon': many(60, (i, a, n) => { const r = 0.3 + (i / n) * 1.2; spawnP(x + Math.cos(i * 0.5) * r, y - 0.5 + i * 0.04, z + Math.sin(i * 0.5) * r, 0, 0.8, 0, 2, pick(['#e8b8ff', '#ffffff', '#ffd8f4']), 0); }); break;
+    case 'storm':
+      many(40, () => spawnP(x + rnd(0.4), y + 0.8, z + rnd(0.4), rnd(5), rnd(4), rnd(5), 0.35, pick(['#9ff0ff', '#ffffff', '#ffe060']), 0));
+      if (big) addFX(glowSprite(0xbff4ff, 3, 0.9), x, y + 0.8, z, 0.35, 'flash');
+      break;
+    case 'earth':
+      many(30, () => spawnP(x + rnd(2), 0.1, z + rnd(2), rnd(0.8), 1 + R(), rnd(0.8), 0.9, pick(['#8a6a3a', '#a88850', '#6a4a2a']), 4));
+      if (big) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, m = new THREE.Mesh(GEO.rock, MOSS_ROCK); m.scale.set(0.25, 0.32, 0.25); m.castShadow = true; addFX(m, x + Math.cos(a) * 1.2, -0.35, z + Math.sin(a) * 1.2, 3, 'rock'); }
+      break;
+    case 'growth':
+      many(25, () => spawnP(x + rnd(2), 0.15, z + rnd(2), 0, 0.8, 0, 1.2, pick(['#9ad860', '#ffffff', '#f29fc4']), 0));
+      if (big) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3, s = pixelSprite(FLOWER_BLOOM, 0.4); s.center.set(0.5, 0); addFX(s, x + Math.cos(a) * 1.1, 0.01, z + Math.sin(a) * 1.1, 5, 'grow'); }
+      break;
+    case 'animals':
+      many(12, () => spawnP(x + rnd(1), y, z + rnd(1), rnd(1), 1, rnd(1), 1, '#ffffff', 0));
+      if (big) for (let i = 0; i < 5; i++) addFX(pixelSprite(petCanvas(i % 2 ? 'butterfly' : 'bird'), 0.22), x, y + 0.4, z, 4.5, 'orbit', { a: i / 5 * Math.PI * 2, r: 0.8 + i * 0.15 });
+      break;
+  }
+}
+function updateFX(dt) {
+  for (const f of FX) {
+    f.t += dt; const k = f.t / f.life;
+    if (f.kind === 'rock') f.obj.position.y = -0.35 + Math.sin(Math.min(1, k) * Math.PI) * 0.6;
+    else if (f.kind === 'grow') f.obj.scale.set(0.4, 0.4 * Math.min(1, f.t / 0.6) * (k > 0.85 ? (1 - k) / 0.15 : 1), 1);
+    else if (f.kind === 'orbit') { const a = f.a + f.t * 2.2; f.obj.position.set(f.x + Math.cos(a) * f.r, f.y + Math.sin(f.t * 3 + f.a) * 0.25 + f.t * 0.15, f.z + Math.sin(a) * f.r); }
+    else if (f.kind === 'flash') f.obj.material.opacity = Math.max(0, 0.9 * (1 - k));
+  }
+  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].t >= FX[i].life) { scene.remove(FX[i].obj); FX.splice(i, 1); }
+}
+function showPower() {
+  const n = dlgNPC; if (!n) return;
+  powerFX(n.x, n.flyH + 0.6, n.z, POWERS[n.def.id].el, true); sfx('poof');
+  say(POWER_LINES[n.def.id]);
+}
+
 /* ---------- update ---------- */
 const V3 = new THREE.Vector3(), V3b = new THREE.Vector3(), V3c = new THREE.Vector3();
 function crystalWorld(out) { return (viewMode === 'fp' && state !== 'title' ? VM.crystal : FAIRY.crystal).getWorldPosition(out); }
@@ -2413,6 +2485,7 @@ function update(dt) {
   if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (FORGE_FIRE && Math.random() < dt * 6) spawnP(FORGE_FIRE.x + (Math.random() - .5) * 0.4, FORGE_FIRE.y, FORGE_FIRE.z + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.1, (Math.random() - .5) * 0.3, 1.1, Math.random() < 0.7 ? '#7ff0ff' : '#ffb060', 0.5); }
   for (const fl of W.falls) if (fl.base && Math.random() < dt * 14) spawnP(fl.base.x + (Math.random() - .5) * 0.7, 0.15, fl.base.z + (Math.random() - .5) * 0.5, (Math.random() - .5) * 0.6, 0.9 + Math.random(), (Math.random() - .5) * 0.6, 0.9, '#e2f6ff', 1.2);
   { const [ftx, ftz] = SPOTS.fountain; if (Math.random() < dt * 22) spawnP(ftx + (Math.random() - .5) * 0.06, 1.75, ftz + (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.9, 1.2 + Math.random() * 0.4, (Math.random() - .5) * 0.9, 0.9, '#bfe6ff', 3.2); }
+  updateFX(dt);
   updateParticles(dt);
   updateAmbient(dt);
   updateVisuals(dt);
