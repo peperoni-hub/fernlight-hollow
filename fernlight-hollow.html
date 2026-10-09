@@ -645,7 +645,7 @@ function genWorld(sd) {
     if (!reserved && !near && r < (C[i] ? 0.02 : 0.045)) { O[i] = 3; rocks.push({ x: x + .5, z: y + .5, s: 0.8 + R() * 0.5, rot: R() * 6.28 }); continue; }
     const q = R();
     if (reserved && R() < 0.12) deco.push({ img: LUPINS[Math.floor(R() * LUPINS.length)], x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
-    if (q < (reserved ? 0.38 : 0.10)) { const n = 2 + Math.floor(R() * 3), col = Math.floor(R() * FLOWERS.length); for (let k = 0; k < n; k++) deco.push({ img: FLOWERS[col], x: x + 0.1 + R() * 0.8, z: y + 0.1 + R() * 0.8 }); }
+    if (q < (reserved ? 0.38 : 0.16)) { const n = 2 + Math.floor(R() * 3), col = Math.floor(R() * FLOWERS.length); for (let k = 0; k < n; k++) deco.push({ img: FLOWERS[col], x: x + 0.1 + R() * 0.8, z: y + 0.1 + R() * 0.8 }); }
     else if (!reserved && q < 0.16) deco.push({ img: FERN, x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
     else if (!reserved && q < 0.175) deco.push({ img: MUSH, x: x + 0.2 + R() * 0.6, z: y + 0.2 + R() * 0.6 });
     const tufts = C[i] ? 1 : 2; for (let k = 0; k < tufts; k++) if (R() < 0.75) deco.push({ img: TUFT, x: x + R(), z: y + R() });
@@ -797,6 +797,14 @@ function bakeGround() {
     }
   };
   for (const t of W.trees) shade(t.x * 16, t.z * 16, (t.kind === 'pine' ? 12 : 15) * t.s);
+  // dappled sunlight: warm flecks where light slips through the canopy
+  const fleck = (cx, cy, r) => {
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= WW || y >= WH) continue;
+      if (((x + .5 - cx) ** 2 + (y + .5 - cy) ** 2) / (r * r) < 1 + bay(x, y) * 0.5) { const k = (y * WW + x) * 4; D[k] = Math.min(255, D[k] * 1.35 + 14); D[k + 1] = Math.min(255, D[k + 1] * 1.3 + 12); D[k + 2] = Math.min(255, D[k + 2] * 1.05); }
+    }
+  };
+  W.trees.forEach((t, i) => { for (let k = 0; k < 2; k++) fleck(t.x * 16 + (hash(i, k) - .5) * 44, t.z * 16 + (hash(k, i) - .5) * 44, 2 + hash(i * 3, k) * 5); });
   shade(W.elder.x * 16, W.elder.z * 16, 40);
   g.putImageData(img, 0, 0);
 
@@ -1054,7 +1062,7 @@ function glowTex() {
 }
 function sparkleTex() {
   const c = mk(32, 32), g = c.getContext('2d'), R = mulberry32(5);
-  for (let i = 0; i < 9; i++) { const x = Math.floor(R() * 30), y = Math.floor(R() * 32); g.fillStyle = i % 2 ? '#e8fbff' : '#a9dceb'; g.fillRect(x, y, 2 + (i % 3), 1); }
+  for (let i = 0; i < 26; i++) { const x = Math.floor(R() * 30), y = Math.floor(R() * 32); g.fillStyle = i % 2 ? '#e8fbff' : '#a9dceb'; g.fillRect(x, y, 2 + (i % 3), 1); }
   return tex(c, true);
 }
 const LEAF_TEX = grayTex(11), CONE_TEX = grayTex(23);
@@ -1073,6 +1081,7 @@ const GEO = {
   spike: new THREE.ConeGeometry(0.05, 0.17, 4).translate(0, 0.085, 0),
   tile: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   octa: new THREE.OctahedronGeometry(1, 0),
+  unit: new THREE.BoxGeometry(1, 1, 1),
 };
 const MAT = {
   leaf: new THREE.MeshPhongMaterial({ map: LEAF_TEX, flatShading: true, shininess: 0, specular: 0x000000 }),
@@ -1094,6 +1103,7 @@ const MAT = {
   cream: new THREE.MeshLambertMaterial({ color: 0xefe3c8 }),
   cap: new THREE.MeshLambertMaterial({ map: capTex() }),
   crystal: new THREE.MeshBasicMaterial({ color: 0xd9ccff }),
+  plain: new THREE.MeshLambertMaterial({ color: 0xffffff }),
 };
 function crossQuad(w, h) {
   const g = new THREE.BufferGeometry(), a = w / 2;
@@ -1134,8 +1144,8 @@ const CLOUDS = new THREE.Group(); scene.add(CLOUDS);
 })();
 // sunbeams slanting down through the canopy
 const SHAFT_MAT = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-const SHAFTS = Array.from({ length: reduceMotion ? 6 : 14 }, () => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 16), SHAFT_MAT.clone()); m.userData = { x: 0, z: 0, ph: Math.random() * 6, w: 0.6 + Math.random() * 1.4 };
+const SHAFTS = Array.from({ length: reduceMotion ? 8 : 28 }, () => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 16), SHAFT_MAT.clone()); m.userData = { x: 0, z: 0, ph: Math.random() * 6, w: 0.8 + Math.random() * 2.2 };
   m.position.y = -100; scene.add(m); return m;
 });
 function updateShafts(px, pz) {
@@ -1145,7 +1155,7 @@ function updateShafts(px, pz) {
     m.position.set(u.x, groundY(u.x, u.z) + 7.5, u.z);
     m.rotation.set(0, Math.atan2(camera.position.x - u.x, camera.position.z - u.z), 0);
     m.rotateX(-0.45); m.scale.x = u.w;
-    u.ph += 0.004; m.material.opacity = 0.045 + Math.sin(u.ph) * 0.03;
+    u.ph += 0.004; m.material.opacity = 0.06 + Math.sin(u.ph) * 0.035;
   }
 }
 function addMesh(parent, geo, mat, x, y, z, opts = {}) {
@@ -1253,7 +1263,7 @@ function updateParticles(dt) {
   }
   PS.geo.attributes.position.needsUpdate = true; PS.geo.attributes.color.needsUpdate = true;
 }
-const FF = makePoints(90, 0.06, true);
+const FF = makePoints(170, 0.06, true);
 const fireflies = Array.from({ length: FF.n }, () => ({ x: 0, y: -100, z: 0, vx: 0, vy: 0, vz: 0, ph: Math.random() * 6 }));
 const LV = makePoints(reduceMotion ? 20 : 70, 0.07, false);
 const LEAF_COLS = ['#e09a3a', '#c0702a', '#9cc452', '#f2c15a'].map(c => new THREE.Color(c));
@@ -1261,7 +1271,7 @@ const leaves = Array.from({ length: LV.n }, (_, i) => ({ x: 0, y: -100, z: 0, ph
 
 /* ---------- build the 3D world ---------- */
 let WORLD = null, OBS = null, WALLS = [], MINI = null, ELDER3D = null, FORGE_LIGHT = null, FORGE_FIRE = null, KITCHEN_POT = null;
-const dummy = new THREE.Object3D();
+const dummy = new THREE.Object3D(); dummy.rotation.order = 'YXZ';
 function instanced(geo, mat, items, shadow) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
   m.count = items.length;
@@ -1277,6 +1287,8 @@ function instanced(geo, mat, items, shadow) {
 const OAK_COLS = ['#1f5a3e', '#25603a', '#2c6a3c', '#1d5246'].map(c => new THREE.Color(c));
 const SUNLIT = new THREE.Color('#b4d65a'), PINE_TOP = new THREE.Color('#4f8f5a');
 const AUT_COLS = ['#d0782e', '#c4532e', '#e0a33a'].map(c => new THREE.Color(c));
+const IVY = new THREE.Color('#2f6a2c'), IVY2 = new THREE.Color('#3f8a34'), MOSS_C = new THREE.Color('#5f8f34');
+const UNDER_COLS = ['#2c5e30', '#36703a', '#244e34', '#4a7f36'].map(c => new THREE.Color(c));
 const PINE_COLS = ['#1c4a40', '#1f5244', '#245a48'].map(c => new THREE.Color(c));
 function addObs(x, z, r, kind, h) {
   const tx = Math.floor(x), tz = Math.floor(z); if (tx < 0 || tz < 0 || tx >= MW || tz >= MH) return;
@@ -1308,7 +1320,7 @@ function buildWorld3D(baked) {
     all.push({ x, z, kind: R() < .4 ? 'pine' : 'oak', s: 0.9 + R() * 0.5, rot: R() * 6.28, v: R(), outer: true });
   }
   // giant woodland trees: thick rooted trunks, canopies that run from deep teal shade to sunlit yellow-green
-  const trunks = [], blobs = [], cones = [], roots = [];
+  const trunks = [], blobs = [], cones = [], roots = [], branches = [], vines = [], ivy = [], mossB = [];
   const lerpCol = (a, b, t) => a.clone().lerp(b, t);
   for (const t of all) {
     const s = t.s, cs = Math.cos(t.rot), sn = Math.sin(t.rot);
@@ -1326,16 +1338,55 @@ function buildWorld3D(baked) {
         roots.push({ x, y: gy, z, sx: s * 0.9, sy: 0.75 * s, sz: s * 0.9, rx: 0.9, ry: -a + Math.PI / 2, c: mossy });
       }
       const autumn = t.kind === 'autumn', dark = autumn ? AUT_COLS[Math.floor(t.v * 3)] : OAK_COLS[Math.floor(t.v * 4)], light = autumn ? new THREE.Color('#f2c15a') : SUNLIT;
-      [[0, 4.6, 0, 1.75, 0], [1.1, 4.25, 0.5, 1.35, 0.1], [-1.0, 4.35, -0.6, 1.4, 0.1], [0.4, 4.3, -1.1, 1.25, 0.15], [-0.5, 4.2, 1.0, 1.3, 0.15], [0.3, 5.5, 0.2, 1.3, 0.6], [-0.4, 6.1, -0.3, 0.95, 0.9]].forEach(([dx, y, dz, r, k]) => {
+      [[0, 4.6, 0, 1.75, 0], [1.1, 4.25, 0.5, 1.35, 0.1], [-1.0, 4.35, -0.6, 1.4, 0.1], [0.4, 4.3, -1.1, 1.25, 0.15], [-0.5, 4.2, 1.0, 1.3, 0.15], [0.3, 5.5, 0.2, 1.3, 0.6], [-0.4, 6.1, -0.3, 0.95, 0.9], [0.9, 5.0, -0.6, 0.9, 0.4], [-1.2, 4.9, 0.4, 0.95, 0.35], [0, 3.9, 1.3, 0.85, 0.05]].forEach(([dx, y, dz, r, k]) => {
         const [x, z] = at(dx * s, dz * s);
         blobs.push({ x, y: gy + y * s, z, sx: r * s, sy: r * s * 0.75, sz: r * s, ry: t.rot + dx, c: lerpCol(dark, light, k * (0.6 + t.v * 0.4)) });
       });
+      if (!t.outer) {
+        for (let k = 0; k < 3; k++) { const a = t.rot + k * 2.1, [bx, bz] = at(Math.cos(k * 2.1) * 0.15 * s, Math.sin(k * 2.1) * 0.15 * s); branches.push({ x: bx, y: gy + (2.3 + k * 0.45) * s, z: bz, sx: s * 0.75, sy: 1.7 * s, sz: s * 0.75, rx: 0.95, ry: a, c: mossy }); }
+        for (let k = 0; k < 4; k++) { const a = t.rot + k * 1.7 + 0.4, len = (1 + hash(k, Math.floor(t.x * 9 + t.z)) * 1.4) * s; vines.push({ x: t.x + Math.cos(a) * 1.1 * s, y: gy + 3.6 * s - len / 2, z: t.z + Math.sin(a) * 1.1 * s, sx: 0.035, sy: len, sz: 0.035, c: IVY }); }
+        if (t.v > 0.35) for (let k = 0; k < 7; k++) { const a = t.rot + k * 0.9; ivy.push({ x: t.x + Math.cos(a) * 0.3 * s, y: gy + (0.3 + k * 0.42) * s, z: t.z + Math.sin(a) * 0.3 * s, sx: 0.17, sy: 0.14, sz: 0.17, ry: a, c: k % 2 ? IVY : IVY2 }); }
+        for (let k = 0; k < 3; k++) { const a = t.rot + k * 2.3 + 1; mossB.push({ x: t.x + Math.cos(a) * 0.55 * s, y: gy + 0.12, z: t.z + Math.sin(a) * 0.55 * s, sx: 0.45, sy: 0.12, sz: 0.4, ry: a, c: MOSS_C }); }
+      }
     }
   }
   WORLD.add(instanced(GEO.trunk, MAT.bark, trunks, true));
   if (roots.length) WORLD.add(instanced(GEO.trunk, MAT.bark, roots, true));
   WORLD.add(instanced(GEO.blob, MAT.leaf, blobs, true));
   WORLD.add(instanced(GEO.cone, MAT.cone, cones, true));
+  if (branches.length) WORLD.add(instanced(GEO.trunk, MAT.bark, branches, true));
+  if (vines.length) WORLD.add(instanced(GEO.unit, MAT.plain, vines, false));
+  if (ivy.length) WORLD.add(instanced(GEO.blob, MAT.leaf, ivy, false));
+  // forest-floor clutter: fallen logs and branches, mossy stumps with mushrooms, and dense undergrowth
+  const logs = [], twigs = [], stumps = [], under = [], caps = [];
+  const R2 = mulberry32(W.seed ^ 0x51ed);
+  for (let z = 2; z < MH - 2; z++) for (let x = 2; x < MW - 2; x++) {
+    const i = z * MW + x;
+    if (W.G[i] !== 0 || W.O[i] !== 0 || inVillage(x + .5, z + .5) || inPalaceZone(x + .5, z + .5)) continue;
+    const r = R2(), px = x + R2(), pz = z + R2(), gy = groundY(px, pz), a = R2() * Math.PI * 2;
+    if (r < 0.018) {
+      const len = 1.4 + R2(), rad = 0.17 + R2() * 0.1;
+      logs.push({ x: px, y: gy + rad * 0.8, z: pz, sx: rad / 0.13, sy: len, sz: rad / 0.13, rx: Math.PI / 2, ry: a, c: new THREE.Color('#9a8a66') });
+      mossB.push({ x: px + Math.sin(a) * len / 2, y: gy + rad * 1.65, z: pz + Math.cos(a) * len / 2, sx: 0.28, sy: 0.08, sz: len * 0.4, ry: a, c: MOSS_C });
+    } else if (r < 0.055) {
+      twigs.push({ x: px, y: gy + 0.05, z: pz, sx: 0.28, sy: 0.7 + R2() * 0.9, sz: 0.28, rx: Math.PI / 2 - 0.08, ry: a, c: new THREE.Color('#7a5c40') });
+    } else if (r < 0.066) {
+      const s = 0.9 + R2() * 0.6;
+      stumps.push({ x: px, y: gy - 0.05, z: pz, sx: s * 2.2, sy: 0.45 * s, sz: s * 2.2, ry: a, c: new THREE.Color('#9fb08a') });
+      mossB.push({ x: px, y: gy + 0.4 * s, z: pz, sx: 0.32 * s, sy: 0.07, sz: 0.32 * s, c: MOSS_C });
+      if (R2() < 0.6) for (let k = 0; k < 3; k++) caps.push({ x: px + 0.32 * s + k * 0.08, y: gy + 0.08 + k * 0.06, z: pz + 0.2 - k * 0.1, sx: 0.07, sy: 0.04, sz: 0.07, c: new THREE.Color(k % 2 ? '#e8a050' : '#c84a3a') });
+    } else if (r < 0.32) {
+      const n = 1 + (R2() * 2 | 0);
+      for (let k = 0; k < n; k++) { const s = 0.22 + R2() * 0.22; under.push({ x: px + (R2() - .5) * 0.6, y: gy + s * 0.45, z: pz + (R2() - .5) * 0.6, sx: s, sy: s * 0.75, sz: s, ry: R2() * 6, c: UNDER_COLS[R2() * 4 | 0] }); }
+    }
+  }
+  for (const rk of W.rocks) mossB.push({ x: rk.x, y: groundY(rk.x, rk.z) + 0.1 + 0.26 * rk.s, z: rk.z, sx: 0.3 * rk.s, sy: 0.08, sz: 0.27 * rk.s, ry: rk.rot, c: MOSS_C });
+  if (logs.length) WORLD.add(instanced(GEO.trunk, MAT.bark, logs, true));
+  if (twigs.length) WORLD.add(instanced(GEO.trunk, MAT.bark, twigs, false));
+  if (stumps.length) WORLD.add(instanced(GEO.trunk, MAT.bark, stumps, true));
+  if (under.length) WORLD.add(instanced(GEO.blob, MAT.leaf, under, true));
+  if (caps.length) WORLD.add(instanced(GEO.blob, MAT.plain, caps, false));
+  if (mossB.length) WORLD.add(instanced(GEO.blob, MAT.leaf, mossB, false));
   const bushB = [], berries = [];
   for (const b of W.bushes) {
     const c = new THREE.Color(b.berries ? '#4a8a3a' : '#559a40'), gy = groundY(b.x, b.z);
@@ -2693,7 +2744,7 @@ function updateAmbient(dt) {
     const fg = groundY(f.x, f.z); if (f.y < fg + 0.2 || f.y > fg + 3.5 || Math.hypot(f.x - p.x, f.z - p.z) > 14) { const a = Math.random() * 6.28, r = 2 + Math.random() * 11; f.x = p.x + Math.cos(a) * r; f.z = p.z + Math.sin(a) * r; f.y = groundY(f.x, f.z) + 0.4 + Math.random() * 2.4; f.vx = f.vy = f.vz = 0; }
     const a = Math.max(0, Math.sin(f.ph * 1.7));
     FF.pos[k] = f.x; FF.pos[k + 1] = f.y; FF.pos[k + 2] = f.z;
-    FF.col[k] = 0.96 * a; FF.col[k + 1] = 0.95 * a; FF.col[k + 2] = 0.6 * a;
+    const spore = i % 3 === 0; FF.col[k] = (spore ? 0.72 : 0.96) * a; FF.col[k + 1] = 0.95 * a; FF.col[k + 2] = (spore ? 0.78 : 0.55) * a;
   }
   FF.geo.attributes.position.needsUpdate = true; FF.geo.attributes.color.needsUpdate = true;
   for (let i = 0; i < leaves.length; i++) {
