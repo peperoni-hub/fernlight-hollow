@@ -1,0 +1,1219 @@
+<title>Fernlight Hollow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Silkscreen&display=swap">
+<style>
+:root{
+  /* Layout: full-bleed pixel canvas; story panels are carved bark plaques floating over the woods */
+  --night:#0d1712;
+  --bark:#2b1c12;
+  --bark-edge:#5b3a22;
+  --ink:#140d08;
+  --parchment:#f1e4c2;
+  --muted:#c9b99a;
+  --moss:#4c9a3f;
+  --moss-hi:#82cc5c;
+  --moss-lo:#2f6a2c;
+  --petal:#d9ccff;
+  --glow:#9ff0d8;
+  --font-display:"Pixelify Sans", ui-monospace, "Cascadia Mono", "Courier New", monospace;
+  --font-label:"Silkscreen", ui-monospace, "Courier New", monospace;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--night);color:var(--parchment);font-family:var(--font-display);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
+#stage{position:fixed;inset:0;overflow:hidden;background:var(--night)}
+#game{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+
+#bar{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:6px;z-index:5}
+.icon{width:34px;height:30px;font:600 14px/1 var(--font-display);color:var(--parchment);background:var(--bark);border:3px solid var(--ink);box-shadow:inset 2px 2px 0 var(--bark-edge);cursor:pointer;padding:0}
+.icon[aria-pressed="false"]{color:var(--muted);text-decoration:line-through}
+
+#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100% - 32px);padding:8px 14px;background:var(--bark);border:3px solid var(--ink);box-shadow:inset 2px 2px 0 var(--bark-edge);font-size:16px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;z-index:4}
+#toast.on{opacity:1}
+
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(6,12,9,.55);z-index:10}
+.panel{width:min(560px,100%);max-height:calc(100% - 8px);overflow:auto;background:var(--bark);border:4px solid var(--ink);box-shadow:inset 3px 3px 0 var(--bark-edge),inset -3px -3px 0 #1d130c,6px 6px 0 rgba(0,0,0,.45);padding:22px 22px 20px;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:12px/1.2 var(--font-label);letter-spacing:.08em;color:var(--petal);margin:0}
+h1,h2{margin:0;font-weight:700;line-height:1;text-wrap:balance;text-shadow:3px 3px 0 var(--ink)}
+h1{font-size:clamp(34px,8vw,52px);color:var(--parchment)}
+h2{font-size:clamp(26px,6vw,36px)}
+.panel p{margin:0;font-size:17px;line-height:1.4;color:var(--parchment);max-width:62ch}
+.panel p.quiet{color:var(--muted);font-size:15px}
+.portraits{display:flex;flex-wrap:wrap;gap:10px}
+.portraits figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center;flex:1 1 90px;min-width:0}
+.portraits canvas{width:96px;height:96px;image-rendering:pixelated;background:#1a2a1e;border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #2c4a2a}
+.portraits figcaption{font:11px/1.3 var(--font-label);color:var(--muted);text-align:center;letter-spacing:.04em}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0;font-size:15px;align-items:baseline}
+.keys dt{white-space:nowrap}
+.keys dd{margin:0;color:var(--muted);min-width:0}
+kbd{font:11px/1 var(--font-label);background:#3d2a1b;color:var(--parchment);border:2px solid var(--ink);box-shadow:inset 0 -2px 0 #1d130c;padding:3px 5px 4px;display:inline-block}
+.touch-note{display:none}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.go{font:600 18px/1 var(--font-display);color:#0f1f0b;background:var(--moss);border:3px solid var(--ink);box-shadow:inset -3px -3px 0 var(--moss-lo),inset 3px 3px 0 var(--moss-hi);padding:12px 18px;cursor:pointer}
+.go.alt{background:#6b4a30;color:var(--parchment);box-shadow:inset -3px -3px 0 #3e2a1a,inset 3px 3px 0 #8b6644}
+.go:active{transform:translate(1px,1px)}
+button:focus-visible{outline:3px solid var(--petal);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.stats div{background:#21160e;border:2px solid var(--ink);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.stats span{font:10px/1 var(--font-label);color:var(--muted);letter-spacing:.06em}
+.stats b{font-size:22px;font-variant-numeric:tabular-nums}
+
+#touch{display:none}
+@media (pointer:coarse){
+  #touch{display:block}
+  .keys{display:none}
+  .touch-note{display:block}
+}
+#stick{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:rgba(20,13,8,.35);border:3px solid rgba(241,228,194,.35);z-index:3;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(241,228,194,.55);border:3px solid var(--ink)}
+#tbtns{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:flex-end;z-index:3}
+#tbtns button{width:74px;height:74px;border-radius:50%;font:600 16px/1 var(--font-display);border:3px solid var(--ink);color:var(--ink);touch-action:none}
+#tCast{background:var(--glow)}
+#tFly{background:var(--petal);margin-bottom:46px}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+
+<div id="stage"><canvas id="game" aria-label="Fernlight Hollow game world"></canvas></div>
+
+<div id="bar">
+  <button class="icon" id="btnPause" aria-label="Pause">II</button>
+  <button class="icon" id="btnSound" aria-label="Sound" aria-pressed="true">&#9835;</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="tbtns"><button id="tFly" aria-label="Fly (hold)">Fly</button><button id="tCast" aria-label="Cast">Cast</button></div>
+</div>
+
+<section class="overlay" id="ovTitle">
+  <div class="panel">
+    <p class="eyebrow">A woodland pixel adventure</p>
+    <h1>Fernlight Hollow</h1>
+    <div class="portraits">
+      <figure><canvas id="pFront" width="32" height="32"></canvas><figcaption>Front</figcaption></figure>
+      <figure><canvas id="pSide" width="32" height="32"></canvas><figcaption>Staff ready</figcaption></figure>
+      <figure><canvas id="pBack" width="32" height="32"></canvas><figcaption>Four braids, tied at the back</figcaption></figure>
+    </div>
+    <p>You are the fairy of the hollow. A storm blew twelve moonpetals off the Elder Oak and scattered them through the woods. Find them all and carry them home.</p>
+    <p class="quiet">Moonpetals glow with a pillar of light. Thornlings roam the undergrowth. Your staff turns them back into flowers.</p>
+    <dl class="keys">
+      <dt><kbd>WASD</kbd> <kbd>&larr;&uarr;&rarr;&darr;</kbd></dt><dd>Walk</dd>
+      <dt><kbd>Space</kbd> <kbd>J</kbd></dt><dd>Cast a spark from your staff</dd>
+      <dt><kbd>Shift</kbd> <kbd>K</kbd> hold</dt><dd>Fly over water and bushes. Thornlings can't reach you up there, but your wings tire.</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Pause</dd>
+    </dl>
+    <p class="touch-note quiet">Drag the left circle to walk. Tap Cast to throw a spark, hold Fly to take off.</p>
+    <div class="row"><button class="go" id="btnStart">Enter the woods</button></div>
+  </div>
+</section>
+
+<section class="overlay" id="ovPause" hidden>
+  <div class="panel">
+    <p class="eyebrow">Paused</p>
+    <h2>Resting on a mossy log</h2>
+    <p id="pauseInfo">&nbsp;</p>
+    <div class="row"><button class="go" id="btnResume">Resume</button><button class="go alt" id="btnNewP">New hollow</button></div>
+  </div>
+</section>
+
+<section class="overlay" id="ovOver" hidden>
+  <div class="panel">
+    <p class="eyebrow">The thornlings caught you</p>
+    <h2>Your light flickered out</h2>
+    <p id="overInfo">&nbsp;</p>
+    <div class="row"><button class="go" id="btnRetry">Try this hollow again</button><button class="go alt" id="btnNewO">New hollow</button></div>
+  </div>
+</section>
+
+<section class="overlay" id="ovWin" hidden>
+  <div class="panel">
+    <p class="eyebrow">All twelve moonpetals returned</p>
+    <h2>The Elder Oak blooms</h2>
+    <div class="stats">
+      <div><span>TIME</span><b id="wTime">0:00</b></div>
+      <div><span>THORNLINGS CALMED</span><b id="wCalm">0</b></div>
+      <div><span>HEARTS LEFT</span><b id="wHp">5</b></div>
+    </div>
+    <p class="quiet">Every hollow is grown fresh. The next one will have different paths, ponds and hiding places.</p>
+    <div class="row"><button class="go" id="btnNewW">Grow a new hollow</button><button class="go alt" id="btnStay">Stay and wander</button></div>
+  </div>
+</section>
+
+<script>
+(() => {
+'use strict';
+const TILE = 16, MW = 72, MH = 54, WW = MW * TILE, WH = MH * TILE;
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+let VW = 320, VH = 200, SCALE = 3;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- helpers ---------- */
+function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeNoise(rand) {
+  const N = 64, g = new Float32Array(N * N);
+  for (let i = 0; i < g.length; i++) g[i] = rand();
+  const v = (a, b) => g[(((b % N) + N) % N) * N + (((a % N) + N) % N)];
+  const s = t => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), u = s(x - xi), w = s(y - yi);
+    const a = v(xi, yi) + (v(xi + 1, yi) - v(xi, yi)) * u;
+    const b = v(xi, yi + 1) + (v(xi + 1, yi + 1) - v(xi, yi + 1)) * u;
+    return a + (b - a) * w;
+  };
+}
+function hash(x, y) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.5);
+const bay = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rgbCache = {};
+function rgb(hex) { return rgbCache[hex] || (rgbCache[hex] = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]); }
+function spriteRows(rows, pal) {
+  const h = rows.length, w = rows[0].length, c = mk(w, h), g = c.getContext('2d');
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const ch = rows[y][x]; if (ch !== '.' && pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }
+  return c;
+}
+function flip(c) { const o = mk(c.width, c.height), g = o.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); return o; }
+function silhouette(c, col) { const o = mk(c.width, c.height), g = o.getContext('2d'); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return o; }
+
+/* ---------- shaded pixel shapes (foliage, rocks, creatures) ---------- */
+function rasterShape(c, inside, light, pal) {
+  const g = c.getContext('2d'), w = c.width, h = c.height;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!inside(x + .5, y + .5)) continue;
+    const edge = !inside(x - .5, y + .5) || !inside(x + 1.5, y + .5) || !inside(x + .5, y - .5) || !inside(x + .5, y + 1.5);
+    let col;
+    if (edge) col = pal.o;
+    else { const v = light(x + .5, y + .5) + bay(x, y) * 0.35; col = v > 0.62 ? pal.hi : v > 0.25 ? pal.l : v > -0.2 ? pal.m : pal.s; }
+    g.fillStyle = col; g.fillRect(x, y, 1, 1);
+  }
+}
+function circles(cs) {
+  return {
+    inside: (x, y) => { for (const k of cs) { const dx = x - k.x, dy = y - k.y; if (dx * dx + dy * dy <= k.r * k.r) return true; } return false; },
+    light: (x, y) => { let v = -1; for (const k of cs) { const dx = x - k.x, dy = y - k.y; if (dx * dx + dy * dy <= k.r * k.r) v = (-dx * 0.65 - dy * 0.8) / k.r; } return v; }
+  };
+}
+function drawTrunk(g, x0, x1, y0, y1, pal, flare, spread) {
+  for (let y = y0; y <= y1; y++) {
+    const ex = Math.max(0, y - (y1 - flare)) * spread, a = x0 - ex, b = x1 + ex;
+    for (let x = a; x <= b; x++) {
+      let col;
+      if (x === a || x === b || y === y1) col = pal.o;
+      else if (x <= a + 1) col = pal.l;
+      else if (x >= b - 1) col = pal.s;
+      else col = ((x * 7 + y * 3) % 9 === 0) ? pal.s : pal.m;
+      g.fillStyle = col; g.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+const TRUNK = { o: '#2a1a10', s: '#4a2f1c', m: '#674128', l: '#86593a' };
+const LEAF = [
+  { o: '#1b3620', s: '#2a5a2c', m: '#3a7a34', l: '#56a03f', hi: '#86c45a' },
+  { o: '#24381a', s: '#3a5f23', m: '#4f7f2c', l: '#6c9e37', hi: '#9cc452' },
+];
+const AUTUMN = [
+  { o: '#3a2212', s: '#8a3f1c', m: '#b8612a', l: '#dc8c37', hi: '#f2c15a' },
+  { o: '#3a1c14', s: '#7a2e22', m: '#a8452e', l: '#cf6a3a', hi: '#eda15a' },
+];
+const PINE = { o: '#10261f', s: '#1b4234', m: '#275a41', l: '#367352', hi: '#4f9466' };
+
+function makeOak(R, pal) {
+  const w = 34, h = 44, c = mk(w, h), g = c.getContext('2d');
+  drawTrunk(g, 14, 19, 24, 42, TRUNK, 3, 1);
+  const cs = [{ x: 17, y: 7, r: 6 }, { x: 12, y: 10, r: 7.5 }, { x: 22, y: 10, r: 7.5 }, { x: 17, y: 15, r: 9 }, { x: 9, y: 18, r: 7 }, { x: 25, y: 18, r: 7 }, { x: 17, y: 20, r: 8 }]
+    .map(k => ({ x: k.x + (R() - .5) * 2, y: k.y + (R() - .5) * 2, r: k.r + (R() - .5) * 1.4 }));
+  const f = circles(cs);
+  rasterShape(c, f.inside, (x, y) => f.light(x, y) + 0.2 - (y / h) * 0.5, pal);
+  return { c, ax: 17, ay: 42, ch: 28 };
+}
+function makePine(R) {
+  const w = 28, h = 46, c = mk(w, h), g = c.getContext('2d');
+  drawTrunk(g, 12, 15, 34, 45, TRUNK, 2, 1);
+  const cx = 14, j = (R() - .5) * 1.5;
+  const tiers = [{ a: 1, b: 15, hw: 6 }, { a: 7, b: 23, hw: 9 + j }, { a: 14, b: 31, hw: 11.5 }, { a: 21, b: 38, hw: 13 }];
+  const inT = (t, x, y) => { const bot = t.b - ((Math.floor(x) % 3 === 0) ? 1.5 : 0); return y >= t.a && y <= bot && Math.abs(x - cx) <= (y - t.a) / (t.b - t.a) * t.hw; };
+  rasterShape(c, (x, y) => tiers.some(t => inT(t, x, y)), (x, y) => {
+    let v = -1; for (const t of tiers) if (inT(t, x, y)) v = -(x - cx) / t.hw * 0.7 + (0.4 - (y - t.a) / (t.b - t.a) * 0.5);
+    return v;
+  }, PINE);
+  return { c, ax: 14, ay: 45, ch: 38 };
+}
+function makeBush(R, berries) {
+  const c = mk(18, 13);
+  const f = circles([{ x: 9, y: 5.5, r: 4.5 }, { x: 5, y: 8, r: 4.5 }, { x: 13, y: 8, r: 4.5 }, { x: 9, y: 8.5, r: 4.5 }]);
+  rasterShape(c, f.inside, f.light, { o: '#1d3a1f', s: '#2c5a2c', m: '#3b7a35', l: '#55993f', hi: '#7fbd55' });
+  if (berries) {
+    const g = c.getContext('2d');
+    for (let i = 0; i < 5; i++) { const x = 4 + Math.floor(R() * 10), y = 4 + Math.floor(R() * 6); g.fillStyle = '#c93b52'; g.fillRect(x, y, 1, 1); g.fillStyle = '#ff8a9a'; g.fillRect(x, y - 1, 1, 1); }
+  }
+  return { c, ax: 9, ay: 12 };
+}
+function makeRock() {
+  const c = mk(14, 10);
+  const f = circles([{ x: 5, y: 6, r: 4 }, { x: 9, y: 5.5, r: 4 }, { x: 7, y: 6.5, r: 3.5 }]);
+  rasterShape(c, f.inside, f.light, { o: '#2c2f33', s: '#555a60', m: '#70767c', l: '#8d9399', hi: '#b3b8bc' });
+  const g = c.getContext('2d'); g.fillStyle = '#5e8f45'; g.fillRect(6, 2, 3, 1); g.fillRect(5, 3, 2, 1);
+  return { c, ax: 7, ay: 9 };
+}
+
+/* Elder Oak */
+const ELDER_BARK = { o: '#1f1610', s: '#3b2a1e', m: '#54402e', l: '#6e5640' };
+const ELDER_LEAF = { o: '#132a26', s: '#1f4a3c', m: '#2c6a4e', l: '#3f8a5e', hi: '#6cb37c' };
+const ELDER_CIRCLES = [{ x: 44, y: 14, r: 13 }, { x: 28, y: 20, r: 14 }, { x: 60, y: 20, r: 14 }, { x: 44, y: 32, r: 24 }, { x: 20, y: 40, r: 15 }, { x: 68, y: 40, r: 15 }, { x: 44, y: 48, r: 19 }, { x: 12, y: 52, r: 10 }, { x: 76, y: 52, r: 10 }, { x: 28, y: 56, r: 11 }, { x: 60, y: 56, r: 11 }];
+const RUNES = Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2 - Math.PI / 2; return [Math.round(44 + Math.cos(a) * 7.5), Math.round(79 + Math.sin(a) * 9)]; });
+function makeElder(bloom) {
+  const w = 88, h = 96, c = mk(w, h), g = c.getContext('2d');
+  drawTrunk(g, 35, 53, 52, 95, ELDER_BARK, 6, 2);
+  // hollow
+  for (let y = 70; y <= 88; y++) for (let x = 38; x <= 50; x++) {
+    const d = ((x + .5 - 44) / 4.2) ** 2 + ((y + .5 - 79) / 6.2) ** 2;
+    if (d <= 1) { g.fillStyle = d > 0.72 ? (x < 44 && y < 79 ? ELDER_BARK.o : ELDER_BARK.s) : '#120a06'; g.fillRect(x, y, 1, 1); }
+  }
+  const f = circles(ELDER_CIRCLES);
+  rasterShape(c, f.inside, (x, y) => f.light(x, y) + 0.15 - (y / 67) * 0.45, ELDER_LEAF);
+  if (bloom) {
+    const R = mulberry32(99);
+    for (let i = 0; i < 240; i++) {
+      const x = Math.floor(R() * w), y = Math.floor(R() * 66);
+      if (f.inside(x + .5, y + .5) && f.inside(x - 1, y) && f.inside(x + 2, y + 2) && f.inside(x + .5, y - 1)) {
+        g.fillStyle = '#f4a7c8'; g.fillRect(x, y, 2, 2); g.fillStyle = '#ffe1ef'; g.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  return { c, ax: 44, ay: 95, ch: 66 };
+}
+
+/* Thornling */
+const THORN_PAL = { o: '#1c0f20', s: '#3d2142', m: '#5a2f5e', l: '#7a4579', hi: '#a0679a' };
+function makeThorn(squash) {
+  const c = mk(14, 13), g = c.getContext('2d');
+  const cx = 7, cy = squash ? 8 : 7.5, rx = squash ? 5.2 : 4.6, ry = squash ? 3.9 : 4.6;
+  g.fillStyle = '#24142a';
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2 + 0.39;
+    for (const t of [1.0, 1.35]) { g.fillRect(Math.floor(cx + Math.cos(a) * rx * t), Math.floor(cy + Math.sin(a) * ry * t), 1, 1); }
+  }
+  rasterShape(c, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1, (x, y) => -(x - cx) / rx * 0.6 - (y - cy) / ry * 0.8, THORN_PAL);
+  const ey = Math.round(cy);
+  g.fillStyle = '#ffd36a'; g.fillRect(4, ey, 2, 1); g.fillRect(8, ey, 2, 1);
+  g.fillStyle = '#1c0f20'; g.fillRect(4, ey - 1, 1, 1); g.fillRect(9, ey - 1, 1, 1);
+  return c;
+}
+
+/* ---------- the fairy ---------- */
+const CP = { o: '#2a1a14', h: '#7b4a2b', H: '#b07a45', d: '#4a2a17', s: '#f7d7bd', S: '#e2b192', e: '#2a2238', p: '#f2a3a0', g: '#4c9a3f', G: '#82cc5c', D: '#2f6a2c', b: '#5a3a22' };
+const FRONT_BODY = [
+  '......oooo......',
+  '....oohhhhoo....',
+  '...ohhhhhhhho...',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohssssssssho..',
+  '..ohsessssesho..',
+  '..ohsessssesho..',
+  '..ohpsssssspho..',
+  '..ohhssSSsshho..',
+  '...ohossssoho...',
+  '......osso......',
+  '....ooDGGDoo....',
+  '...osgGggGgso...',
+  '...osgDggDgso...',
+  '...osDDDDDDso...',
+  '...oGgGgGgGgo...',
+  '..oGgDgGgDgGgo..',
+  '...oDooDDooDo...',
+];
+const BACK_BODY = [
+  '......oooo......',
+  '....oohhhhoo....',
+  '...ohhhhhhhho...',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '...ohhhhhhhho...',
+  '......osso......',
+  '....ooDGGDoo....',
+  '...osgGggGgso...',
+  '...osggggggso...',
+  '...osDDDDDDso...',
+  '...oGgGgGgGgo...',
+  '..oGgDgGgDgGgo..',
+  '...oDooDDooDo...',
+];
+const SIDE_BODY = [
+  '......oooo......',
+  '....oohhhhoo....',
+  '...ohhhhhhhho...',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhhhhho..',
+  '..ohhhhhhsssso..',
+  '..ohhhhhsssesso.',
+  '..ohhhhhsssesso.',
+  '..ohhhhhssspsso.',
+  '...ohhhhssSso...',
+  '....oohhssoo....',
+  '......osso......',
+  '.....oDGGDo.....',
+  '.....ogGgGo.....',
+  '.....ogsgGo.....',
+  '.....oDsDDo.....',
+  '....oGgGgGgo....',
+  '...oGgDgGgDgo...',
+  '....oDooDDoo....',
+];
+const FB_LEGS = {
+  stand: ['.....osooso.....', '.....osooso.....', '.....oboobo.....'],
+  a: ['.....osooso.....', '.....obooso.....', '........obo.....'],
+  b: ['.....osooso.....', '.....osoobo.....', '.....obo........'],
+};
+const SIDE_LEGS = {
+  stand: ['......osso......', '......osso......', '......obbbo.....'],
+  a: ['.....osooso.....', '....oso..oso....', '....obo..obbo...'],
+};
+const toGrid = rows => rows.map(r => r.padEnd(16, '.').slice(0, 16).split(''));
+function renderGrid(g, pal) { return spriteRows(g.map(r => r.join('')), pal); }
+
+// Four braids from the hairline, running back over the crown
+function hairFront(g) {
+  for (let y = 2; y <= 4; y++) for (let x = 4; x <= 11; x++) g[y][x] = 'd';
+  [4, 6, 9, 11].forEach((x, k) => { for (let y = 1; y <= 4; y++) if (g[y][x] === 'h' || g[y][x] === 'd') g[y][x] = ((y + k) % 2) ? 'H' : 'h'; });
+}
+// From behind: four braids converge into one tie and a single tail
+const BS = [[4, 4, 4, 5, 5, 6, 7], [6, 6, 6, 6, 7, 7, 7], [9, 9, 9, 9, 8, 8, 8], [11, 11, 11, 10, 10, 9, 8]];
+function hairBack(g) {
+  for (let i = 0; i < 7; i++) {
+    const y = 2 + i;
+    for (let x = BS[0][i]; x <= BS[3][i]; x++) if (g[y][x] === 'h') g[y][x] = 'd';
+    BS.forEach((s, j) => { g[y][s[i]] = ((y + j) % 2) ? 'H' : 'h'; });
+  }
+  g[9][6] = 'D'; g[9][7] = 'G'; g[9][8] = 'G'; g[9][9] = 'D';
+  for (let y = 10; y <= 13; y++) { g[y][6] = 'o'; g[y][9] = 'o'; g[y][7] = (y % 2) ? 'H' : 'h'; g[y][8] = (y % 2) ? 'h' : 'H'; }
+  g[14][6] = 'o'; g[14][7] = 'd'; g[14][8] = 'd'; g[14][9] = 'o'; g[15][7] = 'o'; g[15][8] = 'o';
+}
+function hairSide(g) {
+  const S1 = [[11, 2], [10, 2], [9, 2], [8, 2], [7, 3], [6, 3], [5, 4], [4, 5], [4, 6]];
+  const S2 = [[12, 4], [11, 4], [10, 4], [9, 4], [8, 5], [7, 5], [6, 6], [5, 6], [4, 7]];
+  [S1, S2].forEach((s, j) => s.forEach(([x, y], i) => { g[y][x] = ((i + j) % 2) ? 'H' : 'd'; }));
+  g[7][3] = 'G'; g[8][3] = 'G'; g[8][2] = 'D';
+  for (let y = 9; y <= 13; y++) { g[y][1] = 'o'; g[y][2] = (y % 2) ? 'H' : 'h'; g[y][3] = (y % 2) ? 'h' : 'H'; if (g[y][4] === '.') g[y][4] = 'o'; }
+  g[14][2] = 'o'; g[14][3] = 'o';
+}
+function buildFairy() {
+  const res = { down: [], up: [], right: [], left: [] };
+  const fb = [FB_LEGS.stand, FB_LEGS.a, FB_LEGS.b], sd = [SIDE_LEGS.stand, SIDE_LEGS.a, SIDE_LEGS.stand];
+  for (let f = 0; f < 3; f++) {
+    let g = toGrid(FRONT_BODY.concat(fb[f])); hairFront(g); res.down.push(renderGrid(g, CP));
+    g = toGrid(BACK_BODY.concat(fb[f])); hairBack(g); res.up.push(renderGrid(g, CP));
+    g = toGrid(SIDE_BODY.concat(sd[f])); hairSide(g); res.right.push(renderGrid(g, CP));
+    res.left.push(renderGrid(g.map(r => r.slice().reverse()), CP));
+  }
+  return res;
+}
+function makeWing(kind, f) {
+  const c = mk(30, 24), g = c.getContext('2d'), ax = 15, ay = 12, L = [];
+  if (kind === 'fb') for (const s of [-1, 1]) { L.push({ x: ax + s * (1 + 6 * f), y: ay - 4, rx: 0.8 + 6 * f, ry: 5.2 }); L.push({ x: ax + s * (1 + 4 * f), y: ay + 3, rx: 0.8 + 4 * f, ry: 3.4 }); }
+  else { L.push({ x: ax - 7, y: ay - 4 - 2 * f, rx: 7, ry: 0.8 + 4.5 * f }); L.push({ x: ax - 5, y: ay + 2, rx: 4.6, ry: 0.8 + 2.8 * f }); }
+  const inside = (x, y) => L.some(e => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= 1);
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 30; x++) {
+    if (!inside(x + .5, y + .5)) continue;
+    const edge = !inside(x - .5, y + .5) || !inside(x + 1.5, y + .5) || !inside(x + .5, y - .5) || !inside(x + .5, y + 1.5);
+    g.fillStyle = edge ? 'rgba(111,195,221,0.95)' : ((x + y) % 3 === 0 ? 'rgba(232,250,255,0.72)' : 'rgba(196,236,250,0.55)');
+    g.fillRect(x, y, 1, 1);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const e of L) {
+    const n = Math.max(Math.abs(e.x - ax), Math.abs(e.y - ay));
+    for (let i = 2; i < n * 0.85; i++) { const t = i / n, px = Math.round(ax + (e.x - ax) * t), py = Math.round(ay + (e.y - ay) * t); if (inside(px + .5, py + .5)) g.fillRect(px, py, 1, 1); }
+  }
+  return c;
+}
+
+/* ---------- small sprites ---------- */
+const HEART = spriteRows(['.oo.oo.', 'oHrorro', 'orrrrro', '.orrro.', '..oro..', '...o...'], { o: '#1b0f0c', r: '#e0485a', H: '#ffb3b3' });
+const HEART_EMPTY = spriteRows(['.oo.oo.', 'oxxoxxo', 'oxxxxxo', '.oxxxo.', '..oxo..', '...o...'], { o: '#1b0f0c', x: '#4a2c33' });
+const PETAL = spriteRows(['...o...', '..oWo..', '.oWwWo.', '.oWwwo.', 'oWwwwWo', 'oWwwwwo', '.oWwwo.', '..oWo..', '...o...'], { o: '#5a4a8a', W: '#ffffff', w: '#d9ccff' });
+const FLOWER_BLOOM = spriteRows(['..ppp..', '.pPyPp.', '..ppp..', '...g...', '.g.g...', '..gg.g.', '...gg..'], { p: '#f29fc4', P: '#ffd2e6', y: '#ffd86a', g: '#4c9a3f' });
+const MUSH = spriteRows(['.RRR.', 'RwRRR', 'RRRwR', '.sSs.', '..s..'], { R: '#c84a3a', w: '#fbe9d8', s: '#efe0c4', S: '#cbb89a' });
+const FERN = spriteRows(['F..F..F', '.F.F.F.', '..FFF..', '...d...'], { F: '#2f6a33', d: '#244f28' });
+const TUFT = spriteRows(['.L..L', 'L.LL.', '.DLD.'], { L: '#7cc152', D: '#3d6e2f' });
+const FLOWER_COLS = ['#f4f0e6', '#ffd86a', '#f29fc4', '#b9a3ff', '#8fd3ff'];
+const FLOWERS = FLOWER_COLS.map(p => spriteRows(['.p.', 'pcp', '.p.'], { p, c: p === '#ffd86a' ? '#e08a3a' : '#ffd86a' }));
+const FONT = {
+  '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '011', '001', '111'], '4': ['101', '101', '111', '001', '001'],
+  '5': ['111', '100', '111', '001', '111'], '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '001', '010', '010'], '8': ['111', '101', '111', '101', '111'], '9': ['111', '101', '111', '001', '111'], '/': ['001', '001', '010', '100', '100']
+};
+function drawText(s, x, y, col) {
+  for (const pass of [0, 1]) {
+    ctx.fillStyle = pass ? col : '#120c08';
+    let cx = x + (pass ? 0 : 1); const cy = y + (pass ? 0 : 1);
+    for (const ch of s) { const f = FONT[ch]; if (f) for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (f[r][c] === '1') ctx.fillRect(cx + c, cy + r, 1, 1); cx += 4; }
+  }
+}
+
+/* ---------- build all sprites once ---------- */
+const SR = mulberry32(7);
+const OAKS = [makeOak(SR, LEAF[0]), makeOak(SR, LEAF[0]), makeOak(SR, LEAF[1])];
+const AUTUMNS = [makeOak(SR, AUTUMN[0]), makeOak(SR, AUTUMN[1])];
+const PINES = [makePine(SR), makePine(SR), makePine(SR)];
+const BUSHES = [makeBush(SR, false), makeBush(SR, true), makeBush(SR, false)];
+const ROCK = makeRock();
+const ELDER = makeElder(false), ELDER_BLOOM = makeElder(true);
+const THORN = [makeThorn(false), makeThorn(true)];
+const THORN_FLASH = THORN.map(c => silhouette(c, '#ffffff'));
+const SPR = buildFairy();
+const FLAPS = [1, 0.62, 0.28];
+const WINGS = { fb: FLAPS.map(f => makeWing('fb', f)), right: FLAPS.map(f => makeWing('side', f)) };
+WINGS.left = WINGS.right.map(flip);
+
+/* ---------- world generation ---------- */
+let W = null;
+function genWorld(sd) {
+  const R = mulberry32(sd), nz = makeNoise(R), nz2 = makeNoise(R), nzG = makeNoise(R);
+  const G = new Uint8Array(MW * MH), O = new Uint8Array(MW * MH), C = new Uint8Array(MW * MH);
+  const I = (x, y) => y * MW + x, inb = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH;
+  const cx = MW >> 1, cy = (MH >> 1) - 2;
+
+  const ponds = [];
+  for (let t = 0; t < 500 && ponds.length < 3; t++) {
+    const x = 7 + Math.floor(R() * (MW - 14)), y = 7 + Math.floor(R() * (MH - 14)), r = 3 + R() * 2.6;
+    if (Math.hypot(x - cx, y - cy) < 16 || ponds.some(p => Math.hypot(p.x - x, p.y - y) < 16)) continue;
+    ponds.push({ x, y, r });
+  }
+  for (const p of ponds) {
+    const rr = Math.ceil(p.r + 2);
+    for (let y = p.y - rr; y <= p.y + rr; y++) for (let x = p.x - rr; x <= p.x + rr; x++) {
+      if (!inb(x, y)) continue;
+      const d = Math.hypot(x - p.x, (y - p.y) * 1.15) / p.r + (nz(x * .3, y * .3) - .5) * .7;
+      if (d < 1) G[I(x, y)] = 2;
+    }
+    if (p.r >= 4) { p.island = true; for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) if (Math.hypot(x - p.x, y - p.y) < 1.3) { G[I(x, y)] = 0; C[I(x, y)] = 1; } }
+  }
+
+  const clearings = [{ x: cx, y: cy + 1, r: 7.5 }];
+  for (let t = 0; t < 800 && clearings.length < 8; t++) {
+    const x = 6 + Math.floor(R() * (MW - 12)), y = 6 + Math.floor(R() * (MH - 12)), r = 2.5 + R() * 2.5;
+    if (clearings.every(c => Math.hypot(c.x - x, c.y - y) > 13) && ponds.every(p => Math.hypot(p.x - x, p.y - y) > p.r + r + 2)) clearings.push({ x, y, r });
+  }
+  for (const c of clearings) {
+    const rr = Math.ceil(c.r + 2);
+    for (let y = c.y - rr; y <= c.y + rr; y++) for (let x = c.x - rr; x <= c.x + rr; x++) {
+      if (inb(x, y) && Math.hypot(x - c.x, y - c.y) / c.r + (nz2(x * .4, y * .4) - .5) * .5 < 1) C[I(x, y)] = 1;
+    }
+  }
+
+  const paint = (x, y) => { if (!inb(x, y)) return; const i = I(x, y); if (G[i] === 2) G[i] = 3; else if (G[i] !== 3) G[i] = 1; C[i] = 1; };
+  for (const c of clearings.slice(1)) {
+    let x = cx, y = cy + 3, n = 0;
+    while ((x !== c.x || y !== c.y) && n++ < 700) {
+      const dx = c.x - x, dy = c.y - y;
+      if (R() < 0.72) { if (Math.abs(dx) > Math.abs(dy) || (Math.abs(dx) === Math.abs(dy) && R() < .5)) x += Math.sign(dx); else y += Math.sign(dy); }
+      else if (R() < .5) x += R() < .5 ? 1 : -1; else y += R() < .5 ? 1 : -1;
+      x = clamp(x, 3, MW - 5); y = clamp(y, 3, MH - 5);
+      paint(x, y); paint(x + 1, y); paint(x, y + 1); paint(x + 1, y + 1);
+    }
+  }
+
+  const trees = [];
+  const isTree = (x, y) => inb(x, y) && O[I(x, y)] === 1;
+  const addTree = (x, y, border) => {
+    const pine = nz2(x * .1 + 50, y * .1) > .56;
+    let s;
+    if (pine) s = PINES[Math.floor(R() * 3)];
+    else if (!border && R() < 0.13) s = AUTUMNS[Math.floor(R() * 2)];
+    else s = OAKS[Math.floor(R() * 3)];
+    trees.push({ x: x * 16 + 8 + Math.round((R() - .5) * 4), y: y * 16 + 13 + Math.round((R() - .5) * 3), s });
+  };
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    const i = I(x, y);
+    if (x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) { O[i] = 1; if ((x + y) % 2 === 0 || y >= MH - 2) addTree(x, y, true); continue; }
+    if (C[i] || G[i] !== 0) continue;
+    let nearPath = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const g = G[I(x + dx, y + dy)]; if (g === 1 || g === 3) nearPath = true; }
+    if (nearPath) continue;
+    const dens = 0.12 + 0.62 * Math.pow(nz(x * .09, y * .09), 1.2);
+    if (R() < dens && !isTree(x - 1, y) && !isTree(x, y - 1)) { O[i] = 1; addTree(x, y, false); }
+  }
+  trees.sort((a, b) => a.y - b.y);
+
+  for (let y = cy - 1; y <= cy; y++) for (let x = cx - 1; x <= cx + 1; x++) O[I(x, y)] = 4;
+  const sx = cx, sy = cy + 4;
+
+  const bushes = [], rocks = [], deco = [];
+  for (let y = 2; y < MH - 2; y++) for (let x = 2; x < MW - 2; x++) {
+    const i = I(x, y);
+    if (G[i] !== 0 || O[i] !== 0) continue;
+    if (Math.abs(x - sx) <= 2 && Math.abs(y - sy) <= 2) continue;
+    if (Math.abs(x - cx) <= 3 && y >= cy - 2 && y <= cy + 2) continue;
+    const r = R(), near = ponds.some(p => p.island && Math.hypot(p.x - x, p.y - y) < 2);
+    if (!near && r < (C[i] ? 0.015 : 0.035)) { O[i] = 2; bushes.push({ x: x * 16 + 8, y: y * 16 + 13, s: BUSHES[Math.floor(R() * 3)] }); continue; }
+    if (!near && r < (C[i] ? 0.02 : 0.045)) { O[i] = 3; rocks.push({ x: x * 16 + 8, y: y * 16 + 12, s: ROCK }); continue; }
+    const q = R();
+    if (q < 0.10) { const n = 2 + Math.floor(R() * 3), col = Math.floor(R() * FLOWERS.length); for (let k = 0; k < n; k++) deco.push({ img: FLOWERS[col], x: x * 16 + 1 + Math.floor(R() * 12), y: y * 16 + 1 + Math.floor(R() * 12) }); }
+    else if (q < 0.15) deco.push({ img: FERN, x: x * 16 + Math.floor(R() * 9), y: y * 16 + Math.floor(R() * 11) });
+    else if (q < 0.165) deco.push({ img: MUSH, x: x * 16 + Math.floor(R() * 10), y: y * 16 + Math.floor(R() * 10) });
+    else if (q < 0.30) deco.push({ img: TUFT, x: x * 16 + Math.floor(R() * 11), y: y * 16 + Math.floor(R() * 12) });
+  }
+
+  const bfs = (pass) => {
+    const seen = new Uint8Array(MW * MH), q = [I(sx, sy)]; seen[q[0]] = 1;
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % MW, y = (i / MW) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = I(nx, ny); if (!seen[j] && pass(j)) { seen[j] = 1; q.push(j); } }
+    }
+    return seen;
+  };
+  const reach = bfs(i => O[i] !== 1 && O[i] !== 3 && O[i] !== 4);
+  const greach = bfs(i => O[i] === 0 && G[i] !== 2);
+
+  const chosen = [], far = (x, y, m) => chosen.every(c => Math.hypot(c.x - x, c.y - y) >= m);
+  const cand = [];
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = I(x, y); if (reach[i] && O[i] === 0 && G[i] !== 2 && G[i] !== 3 && Math.hypot(x - sx, y - sy) > 9) cand.push({ x, y }); }
+  for (const p of ponds) if (p.island && reach[I(p.x, p.y)] && chosen.length < 12) chosen.push({ x: p.x, y: p.y });
+  for (const c of clearings.slice(1)) {
+    if (chosen.length >= 12) break;
+    let best = null, bd = 4;
+    for (const k of cand) { const d = Math.hypot(k.x - c.x, k.y - c.y); if (d < bd) { bd = d; best = k; } }
+    if (best && far(best.x, best.y, 6)) chosen.push(best);
+  }
+  let minD = 8;
+  for (let guard = 0; chosen.length < 12 && guard < 8000 && cand.length; guard++) {
+    const c = cand[Math.floor(R() * cand.length)];
+    if (far(c.x, c.y, minD)) chosen.push(c);
+    if (guard % 400 === 399) minD = Math.max(2, minD - 1);
+  }
+
+  const ecand = [];
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const i = I(x, y); if (greach[i] && O[i] === 0 && G[i] !== 2 && Math.hypot(x - sx, y - sy) > 12) ecand.push({ x, y }); }
+  const foes = [];
+  for (let guard = 0; foes.length < 10 && guard < 4000 && ecand.length; guard++) {
+    const c = ecand[Math.floor(R() * ecand.length)];
+    if (foes.every(f => Math.hypot(f.x - c.x, f.y - c.y) >= 6) && chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 2)) foes.push(c);
+  }
+
+  return { seed: sd, G, O, trees, bushes, rocks, deco, cx, cy, sx, sy, petalTiles: chosen, foeTiles: foes, nzG, elder: { x: cx * 16 + 8, y: cy * 16 + 15, bloom: false } };
+}
+
+/* ---------- bake ground + minimap ---------- */
+let GROUND = null, MINI = null;
+const GR = { dd: '#3a6b2f', d: '#467d35', m: '#56913d', l: '#69a647', hl: '#8cc45a' };
+const PA = { m: '#b08a5c', d: '#8d6a43', l: '#ccaa7a' };
+const WA = { bank: '#2c4f30', foam: '#d4f1f7', l: '#86c9dc', l2: '#5aa9c6', m: '#3f88ab', d: '#336f92' };
+const BR = { p: '#a87644', p2: '#94653a', gap: '#4d3019', rail: '#6b4526', post: '#3e2614' };
+function bake() {
+  const c = mk(WW, WH), g = c.getContext('2d'), img = g.createImageData(WW, WH), D = img.data;
+  const put = (x, y, hex) => { if (x < 0 || y < 0 || x >= WW || y >= WH) return; const [r, gg, b] = rgb(hex), k = (y * WW + x) * 4; D[k] = r; D[k + 1] = gg; D[k + 2] = b; D[k + 3] = 255; };
+  const Gt = (tx, ty) => (tx < 0 || ty < 0 || tx >= MW || ty >= MH) ? 0 : W.G[ty * MW + tx];
+  const edgeDist = (tx, ty, lx, ly, other) => {
+    let d = 99;
+    if (other(tx - 1, ty)) d = Math.min(d, lx); if (other(tx + 1, ty)) d = Math.min(d, 15 - lx);
+    if (other(tx, ty - 1)) d = Math.min(d, ly); if (other(tx, ty + 1)) d = Math.min(d, 15 - ly);
+    if (other(tx - 1, ty - 1)) d = Math.min(d, Math.hypot(lx + .5, ly + .5) - .5);
+    if (other(tx + 1, ty - 1)) d = Math.min(d, Math.hypot(15.5 - lx, ly + .5) - .5);
+    if (other(tx - 1, ty + 1)) d = Math.min(d, Math.hypot(lx + .5, 15.5 - ly) - .5);
+    if (other(tx + 1, ty + 1)) d = Math.min(d, Math.hypot(15.5 - lx, 15.5 - ly) - .5);
+    return d;
+  };
+  const notPath = (x, y) => { const t = Gt(x, y); return t !== 1 && t !== 3; };
+  const notWater = (x, y) => { const t = Gt(x, y); return t !== 2; };
+  const isWater = (x, y) => Gt(x, y) === 2;
+  const nzG = W.nzG;
+  for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
+    const t = Gt(tx, ty);
+    const vert = t === 3 && (isWater(tx - 1, ty) || isWater(tx + 1, ty));
+    for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
+      const px = tx * 16 + lx, py = ty * 16 + ly;
+      let col;
+      if (t === 0) {
+        const v = nzG(px * 0.045, py * 0.045) + bay(px, py) * 0.18;
+        col = v > 0.66 ? GR.l : v > 0.42 ? GR.m : v > 0.25 ? GR.d : GR.dd;
+      } else if (t === 1) {
+        const d = edgeDist(tx, ty, lx, ly, notPath), e = 1 + hash(px, py >> 1) * 1.8, h = hash(px * 3, py * 7);
+        col = d < e ? GR.d : d < e + 1 ? PA.d : h < 0.04 ? PA.l : h < 0.07 ? PA.d : PA.m;
+      } else if (t === 2) {
+        const d = edgeDist(tx, ty, lx, ly, notWater);
+        const v = Math.sin(px * 0.3 + py * 0.12 + nzG(px * .04, py * .04) * 5) + bay(px, py) * 0.9;
+        col = d < 1 ? WA.bank : d < 2 ? WA.foam : d < 3 ? WA.l : d > 5 ? (v > 0.95 ? WA.m : WA.d) : (v > 0.85 ? WA.l2 : WA.m);
+      } else {
+        const a = vert ? ly : lx;
+        col = (a % 4 === 3) ? BR.gap : (((a >> 2) + tx + ty) % 2 ? BR.p : BR.p2);
+        if (vert) { if ((lx <= 1 && isWater(tx - 1, ty)) || (lx >= 14 && isWater(tx + 1, ty))) col = (ly % 8 === 0) ? BR.post : BR.rail; }
+        else if ((ly <= 1 && isWater(tx, ty - 1)) || (ly >= 14 && isWater(tx, ty + 1))) col = (lx % 8 === 0) ? BR.post : BR.rail;
+      }
+      put(px, py, col);
+    }
+    if (t === 0) for (let k = 0; k < 5; k++) {
+      const bx = tx * 16 + Math.floor(hash(tx * 9 + k, ty * 5) * 15), by = ty * 16 + Math.floor(hash(tx * 4, ty * 11 + k) * 14);
+      put(bx, by, GR.hl); put(bx, by + 1, GR.l);
+    }
+  }
+  const shade = (cx, cy, rx, ry) => {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      if (x < 0 || y < 0 || x >= WW || y >= WH) continue;
+      if (((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 < 1 + bay(x, y) * 0.35) { const k = (y * WW + x) * 4; D[k] *= 0.68; D[k + 1] *= 0.7; D[k + 2] *= 0.72; }
+    }
+  };
+  for (const t of W.trees) shade(t.x + 2, t.y + 1, t.s === PINES[0] || t.s === PINES[1] || t.s === PINES[2] ? 9 : 12, 4.5);
+  for (const b of W.bushes) shade(b.x + 1, b.y, 8, 2.5);
+  for (const r of W.rocks) shade(r.x + 1, r.y, 7, 2.2);
+  shade(W.elder.x + 3, W.elder.y + 1, 40, 11);
+  g.putImageData(img, 0, 0);
+  for (const d of W.deco) g.drawImage(d.img, d.x, d.y);
+  GROUND = c;
+
+  const m = mk(MW, MH), mg = m.getContext('2d');
+  const MC = { 0: '#3f6e33', 1: '#a8835a', 2: '#3f86a8', 3: '#8b5a2b' };
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    const i = y * MW + x, o = W.O[i];
+    mg.fillStyle = o === 1 ? '#1c3520' : o === 2 ? '#2d5a2a' : o === 3 ? '#6d7177' : o === 4 ? '#b9a8f0' : MC[W.G[i]];
+    mg.fillRect(x, y, 1, 1);
+  }
+  MINI = m;
+}
+
+/* ---------- game state ---------- */
+let state = 'title', time = 0, runTime = 0, shake = 0, seed = 0, calmed = 0, elderToastT = 0, lastTs = 0;
+let player, petals, enemies, hearts, projectiles, particles, blooms, fireflies, leaves;
+const DIRV = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] };
+
+function newGame(sd) {
+  seed = sd >>> 0;
+  W = genWorld(seed);
+  bake();
+  player = { x: W.sx * 16 + 8, y: W.sy * 16 + 12, dir: 'down', hp: 5, maxHp: 5, energy: 100, flying: false, flyH: 0, kx: 0, ky: 0, inv: 0, castCd: 0, castT: 0, walkT: 0, moving: false, flapT: 0, safe: null };
+  player.safe = { x: player.x, y: player.y };
+  petals = W.petalTiles.map((t, i) => ({ x: t.x * 16 + 8, y: t.y * 16 + 11, got: false, ph: i * 0.7 }));
+  enemies = W.foeTiles.map((t, i) => ({ x: t.x * 16 + 8, y: t.y * 16 + 12, hp: 2, vx: 0, vy: 0, kx: 0, ky: 0, timer: (i % 3) * 0.5, hopT: i, flash: 0, dead: false, chasing: false }));
+  hearts = []; projectiles = []; particles = []; blooms = [];
+  fireflies = Array.from({ length: 26 }, () => ({ x: player.x + (Math.random() - .5) * 400, y: player.y + (Math.random() - .5) * 260, vx: 0, vy: 0, ph: Math.random() * 6 }));
+  leaves = Array.from({ length: reduceMotion ? 4 : 12 }, () => ({ x: Math.random() * 400, y: Math.random() * 300, ph: Math.random() * 6, c: ['#e09a3a', '#c0702a', '#9cc452', '#f2c15a'][Math.floor(Math.random() * 4)] }));
+  runTime = 0; calmed = 0; elderToastT = 0;
+}
+const gotCount = () => petals.filter(p => p.got).length;
+
+/* ---------- collision ---------- */
+function solidT(tx, ty, flying) {
+  if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return true;
+  const i = ty * MW + tx, o = W.O[i];
+  if (o === 1 || o === 3 || o === 4) return true;
+  if (!flying && (o === 2 || W.G[i] === 2)) return true;
+  return false;
+}
+function blocked(x, y, flying) {
+  const tx0 = Math.floor((x - 4) / TILE), tx1 = Math.floor((x + 3) / TILE), ty0 = Math.floor((y - 4) / TILE), ty1 = Math.floor((y - 1) / TILE);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (solidT(tx, ty, flying)) return true;
+  return false;
+}
+function overWater(x, y) {
+  const tx0 = Math.floor((x - 4) / TILE), tx1 = Math.floor((x + 3) / TILE), ty0 = Math.floor((y - 4) / TILE), ty1 = Math.floor((y - 1) / TILE);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (W.G[ty * MW + tx] === 2) return true;
+  return false;
+}
+function move(b, dx, dy, flying) {
+  let hit = false;
+  if (dx) { if (!blocked(b.x + dx, b.y, flying)) b.x += dx; else hit = true; }
+  if (dy) { if (!blocked(b.x, b.y + dy, flying)) b.y += dy; else hit = true; }
+  return hit;
+}
+
+/* ---------- input ---------- */
+const keys = new Set();
+const tb = { cast: false, fly: false };
+const stickV = { x: 0, y: 0 };
+const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'ShiftLeft', 'ShiftRight'];
+addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') pause(); else if (state === 'paused') resume(); return; }
+  if (state === 'play' && GAME_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); tb.cast = tb.fly = false; if (state === 'play') pause(); });
+addEventListener('pointerdown', ensureAudio);
+function readInput() {
+  let x = 0, y = 0;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) x -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) x += 1;
+  if (keys.has('ArrowUp') || keys.has('KeyW')) y -= 1;
+  if (keys.has('ArrowDown') || keys.has('KeyS')) y += 1;
+  x += stickV.x; y += stickV.y;
+  return { x, y, cast: keys.has('Space') || keys.has('KeyJ') || tb.cast, fly: keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || tb.fly };
+}
+(function touchSetup() {
+  const stick = document.getElementById('stick'), knob = document.getElementById('knob');
+  let id = null, ox = 0, oy = 0;
+  const upd = e => {
+    let dx = e.clientX - ox, dy = e.clientY - oy; const L = Math.hypot(dx, dy), M = 44;
+    if (L > M) { dx = dx / L * M; dy = dy / L * M; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+    const dz = Math.hypot(dx, dy) < 8 ? 0 : 1;
+    stickV.x = dx / M * dz; stickV.y = dy / M * dz;
+  };
+  stick.addEventListener('pointerdown', e => { id = e.pointerId; stick.setPointerCapture(id); const r = stick.getBoundingClientRect(); ox = r.left + r.width / 2; oy = r.top + r.height / 2; upd(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === id) upd(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; stickV.x = stickV.y = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  for (const [elId, k] of [['tCast', 'cast'], ['tFly', 'fly']]) {
+    const b = document.getElementById(elId);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); tb[k] = true; });
+    const off = () => { tb[k] = false; };
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+  }
+})();
+
+/* ---------- sound ---------- */
+let actx = null, soundOn = true;
+function ensureAudio() { if (actx) { if (actx.state === 'suspended') actx.resume().catch(() => {}); return; } try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
+function sfx(kind) {
+  if (!soundOn || !actx) return;
+  const t = actx.currentTime;
+  const tone = (f0, f1, dur, type, vol, delay = 0) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t + delay); o.frequency.exponentialRampToValueAtTime(f1, t + delay + dur);
+    g.gain.setValueAtTime(0.0001, t + delay); g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur);
+    o.connect(g).connect(actx.destination); o.start(t + delay); o.stop(t + delay + dur + 0.03);
+  };
+  if (kind === 'cast') tone(900, 1500, 0.12, 'triangle', 0.06);
+  else if (kind === 'petal') [660, 880, 1320].forEach((f, i) => tone(f, f * 1.01, 0.2, 'sine', 0.08, i * 0.07));
+  else if (kind === 'hurt') tone(240, 90, 0.22, 'square', 0.045);
+  else if (kind === 'hit') tone(420, 160, 0.09, 'square', 0.035);
+  else if (kind === 'poof') { tone(700, 1400, 0.18, 'sine', 0.05); tone(990, 1980, 0.14, 'sine', 0.035, 0.06); }
+  else if (kind === 'heart') tone(520, 780, 0.15, 'sine', 0.07);
+  else if (kind === 'splash') tone(500, 110, 0.28, 'sine', 0.07);
+  else if (kind === 'win') [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.45, 'triangle', 0.06, i * 0.12));
+}
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const OVERLAYS = ['ovTitle', 'ovPause', 'ovOver', 'ovWin'];
+function showOverlay(id) {
+  for (const o of OVERLAYS) $(o).hidden = o !== id;
+  if (id) { const b = $(id).querySelector('.go'); if (b) setTimeout(() => b.focus({ preventScroll: true }), 30); }
+}
+let toastTimer = 0;
+function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms); }
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function play() { ensureAudio(); state = 'play'; showOverlay(null); }
+function pause() { state = 'paused'; keys.clear(); $('pauseInfo').textContent = `${gotCount()} of 12 moonpetals found. ${player.hp} of ${player.maxHp} hearts. ${fmtTime(runTime)} in the woods.`; showOverlay('ovPause'); }
+function resume() { play(); }
+function startFresh() { newGame((Math.random() * 4294967296) >>> 0); play(); toast('Find the 12 moonpetals. Look for pillars of light.', 3600); }
+$('btnStart').onclick = () => { play(); toast('Find the 12 moonpetals. Look for pillars of light.', 3600); };
+$('btnResume').onclick = resume;
+$('btnNewP').onclick = startFresh;
+$('btnRetry').onclick = () => { newGame(seed); play(); };
+$('btnNewO').onclick = startFresh;
+$('btnNewW').onclick = startFresh;
+$('btnStay').onclick = () => { state = 'wander'; showOverlay(null); };
+$('btnPause').onclick = () => { if (state === 'play' || state === 'wander') pause(); else if (state === 'paused') resume(); };
+$('btnSound').onclick = () => { soundOn = !soundOn; $('btnSound').setAttribute('aria-pressed', String(soundOn)); ensureAudio(); };
+
+/* ---------- update ---------- */
+function burst(x, y, n, cols, spd, opts = {}) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = spd * (0.4 + Math.random() * 0.8);
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (opts.up || 0), g: opts.g || 0, life: (opts.life || 0.6) * (0.6 + Math.random() * 0.6), t: 0, c: cols[i % cols.length], glow: !!opts.glow, s: opts.s || 1 });
+  }
+}
+function hurt(n, fromX, fromY) {
+  const p = player;
+  if (p.inv > 0 || state !== 'play') return;
+  p.hp -= n; p.inv = 1.1; shake = reduceMotion ? 0 : 0.25; sfx('hurt');
+  if (fromX != null) { const dx = p.x - fromX, dy = p.y - fromY, d = Math.hypot(dx, dy) || 1; p.kx = dx / d * 170; p.ky = dy / d * 170; }
+  burst(p.x, p.y - 12, 8, ['#ff8a9a', '#ffffff'], 50, { life: 0.4 });
+  if (p.hp <= 0) {
+    p.hp = 0; state = 'over';
+    burst(p.x, p.y - 12, 30, ['#9ff0d8', '#d9ccff', '#ffffff'], 70, { glow: true, life: 1 });
+    $('overInfo').textContent = `You found ${gotCount()} of 12 moonpetals before the brambles closed in.`;
+    setTimeout(() => showOverlay('ovOver'), 900);
+  }
+}
+function cast() {
+  const p = player, [dx, dy] = DIRV[p.dir];
+  projectiles.push({ x: p.x + dx * 6, y: p.y + dy * 4 + (dy < 0 ? 0 : 1), h: 13 + p.flyH, vx: dx * 175, vy: dy * 175, life: 0.62 });
+  p.castT = 0.18; sfx('cast');
+}
+function update(dt) {
+  time += dt;
+  const playing = state === 'play' || state === 'wander';
+  if (playing) { if (state === 'play') runTime += dt; updatePlayer(dt); updateEnemies(dt); }
+  updateProjectiles(dt);
+  if (playing) updatePickups(dt);
+  for (const pt of particles) { pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += pt.g * dt; pt.vx *= 0.96; pt.vy *= 0.96; }
+  particles = particles.filter(pt => pt.t < pt.life);
+  for (const b of blooms) b.t += dt;
+  shake = Math.max(0, shake - dt);
+  elderToastT = Math.max(0, elderToastT - dt);
+  if (W.elder.bloom && Math.random() < dt * 14) particles.push({ x: W.elder.x + (Math.random() - .5) * 80, y: W.elder.y - 60 - Math.random() * 30, vx: 6 + Math.random() * 8, vy: 12, g: 0, life: 3, t: 0, c: Math.random() < .5 ? '#f4a7c8' : '#ffe1ef', glow: false, s: 1 });
+  updateAmbient(dt);
+}
+function updatePlayer(dt) {
+  const p = player, inp = readInput();
+  let ix = inp.x, iy = inp.y; const len = Math.hypot(ix, iy);
+  if (len > 1) { ix /= len; iy /= len; }
+  if (inp.fly && !p.flying && p.energy > 12) { p.flying = true; burst(p.x, p.y - 8, 6, ['#ffffff', '#9ff0d8'], 30, { glow: true, life: 0.4 }); }
+  if (p.flying) {
+    const hazard = blocked(p.x, p.y, false);
+    if (!inp.fly || p.energy <= 0) {
+      if (!hazard) p.flying = false;
+      else if (p.energy <= 0) {
+        p.flying = false;
+        if (overWater(p.x, p.y)) { burst(p.x, p.y - 2, 16, ['#d4f1f7', '#86c9dc', '#ffffff'], 60, { up: 40, g: 160, life: 0.7 }); sfx('splash'); toast('Splash! Your wings gave out over the water.'); hurt(1); }
+        p.x = p.safe.x; p.y = p.safe.y; p.flyH = 0;
+      }
+    }
+  }
+  if (p.flying) p.energy = Math.max(0, p.energy - 30 * dt);
+  else p.energy = Math.min(100, p.energy + 24 * dt);
+  p.flyH += ((p.flying ? 9 : 0) - p.flyH) * Math.min(1, dt * 10);
+  const spd = p.flying ? 100 : 64;
+  move(p, (ix * spd + p.kx) * dt, (iy * spd + p.ky) * dt, p.flying);
+  const kd = Math.exp(-dt * 9); p.kx *= kd; p.ky *= kd;
+  p.moving = len > 0.15;
+  if (p.moving) { p.walkT += dt; if (Math.abs(ix) > Math.abs(iy) + 0.05) p.dir = ix > 0 ? 'right' : 'left'; else if (Math.abs(iy) > 0.05) p.dir = iy > 0 ? 'down' : 'up'; }
+  p.flapT += dt * (p.flying ? 16 : 3.5);
+  p.inv -= dt; p.castCd -= dt; p.castT -= dt;
+  if (inp.cast && p.castCd <= 0) { cast(); p.castCd = 0.32; }
+  if (!p.flying && !blocked(p.x, p.y, false)) { p.safe.x = p.x; p.safe.y = p.y; }
+  if (p.flying && Math.random() < dt * 30) particles.push({ x: p.x + (Math.random() - .5) * 10, y: p.y - 10 - p.flyH + Math.random() * 6, vx: 0, vy: 10, g: 0, life: 0.6, t: 0, c: Math.random() < .5 ? '#9ff0d8' : '#ffffff', glow: true, s: 1 });
+  // Elder Oak
+  const e = W.elder, de = Math.hypot(p.x - e.x, p.y - (e.y + 6));
+  if (state === 'play' && de < 46) {
+    const n = gotCount();
+    if (n === 12) win();
+    else if (elderToastT <= 0) { toast(`The Elder Oak is waiting for ${12 - n} more moonpetal${12 - n === 1 ? '' : 's'}.`); elderToastT = 7; }
+  }
+}
+function win() {
+  state = 'won'; W.elder.bloom = true; sfx('win');
+  burst(W.elder.x, W.elder.y - 50, 60, ['#f4a7c8', '#ffe1ef', '#d9ccff', '#ffffff'], 90, { glow: true, life: 1.6 });
+  $('wTime').textContent = fmtTime(runTime); $('wCalm').textContent = String(calmed); $('wHp').textContent = `${player.hp}/${player.maxHp}`;
+  setTimeout(() => showOverlay('ovWin'), 1700);
+}
+function updateEnemies(dt) {
+  const p = player;
+  for (const e of enemies) {
+    if (e.dead) continue;
+    e.hopT += dt; e.flash -= dt;
+    const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
+    e.chasing = d < 85 && !p.flying && state === 'play';
+    if (e.chasing) { e.vx = dx / d * 31; e.vy = dy / d * 31; }
+    else {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.timer = 1 + Math.random() * 2; if (Math.random() < 0.3) e.vx = e.vy = 0; else { const a = Math.random() * Math.PI * 2; e.vx = Math.cos(a) * 16; e.vy = Math.sin(a) * 16; } }
+    }
+    if (move(e, (e.vx + e.kx) * dt, (e.vy + e.ky) * dt, false)) e.timer = 0;
+    const kd = Math.exp(-dt * 8); e.kx *= kd; e.ky *= kd;
+    if (d < 10 && !p.flying) hurt(1, e.x, e.y);
+  }
+}
+function updateProjectiles(dt) {
+  for (const pr of projectiles) {
+    pr.life -= dt; pr.x += pr.vx * dt; pr.y += pr.vy * dt;
+    if (Math.random() < 0.8) particles.push({ x: pr.x, y: pr.y - pr.h, vx: (Math.random() - .5) * 10, vy: (Math.random() - .5) * 10, g: 0, life: 0.3, t: 0, c: Math.random() < .5 ? '#9ff0d8' : '#ffffff', glow: true, s: 1 });
+    if (solidT(Math.floor(pr.x / TILE), Math.floor((pr.y - 2) / TILE), true)) { pr.life = 0; burst(pr.x, pr.y - pr.h, 6, ['#9ff0d8', '#ffffff'], 40, { glow: true, life: 0.3 }); continue; }
+    for (const e of enemies) {
+      if (e.dead || Math.hypot(e.x - pr.x, e.y - pr.y) > 9) continue;
+      pr.life = 0; e.hp--; e.flash = 0.12; e.kx = Math.sign(pr.vx) * 110; e.ky = Math.sign(pr.vy) * 110;
+      sfx('hit'); burst(e.x, e.y - 6, 6, ['#a0679a', '#24142a'], 50, { life: 0.35 });
+      if (e.hp <= 0) {
+        e.dead = true; calmed++; sfx('poof');
+        burst(e.x, e.y - 6, 18, ['#f29fc4', '#ffd2e6', '#ffd86a', '#ffffff'], 60, { glow: true, life: 0.8 });
+        blooms.push({ x: e.x, y: e.y, t: 0 });
+        if (Math.random() < (player.hp < player.maxHp ? 0.45 : 0.15)) hearts.push({ x: e.x, y: e.y + 1, t: 0 });
+      }
+      break;
+    }
+  }
+  projectiles = projectiles.filter(pr => pr.life > 0);
+}
+function updatePickups(dt) {
+  const p = player;
+  for (const pt of petals) {
+    if (pt.got || Math.hypot(pt.x - p.x, pt.y - p.y) > 11) continue;
+    pt.got = true; sfx('petal');
+    burst(pt.x, pt.y - 8, 22, ['#ffffff', '#d9ccff', '#b9a3ff'], 70, { glow: true, life: 0.9 });
+    const n = gotCount();
+    toast(n < 12 ? `Moonpetal ${n} of 12` : 'All twelve! Carry them home to the Elder Oak.', n < 12 ? 1800 : 4200);
+  }
+  for (const h of hearts) {
+    h.t += dt;
+    if (Math.hypot(h.x - p.x, h.y - p.y) < 11 && p.hp < p.maxHp) { p.hp++; h.t = 99; sfx('heart'); burst(h.x, h.y - 6, 10, ['#ff8a9a', '#ffffff'], 40, { glow: true, life: 0.5 }); }
+  }
+  hearts = hearts.filter(h => h.t < 14);
+}
+function camera() {
+  const p = player;
+  let x = Math.round(clamp(p.x - VW / 2, 0, Math.max(0, WW - VW)));
+  let y = Math.round(clamp(p.y - 10 - VH / 2, 0, Math.max(0, WH - VH)));
+  if (shake > 0) { x += Math.round((Math.random() - .5) * 4); y += Math.round((Math.random() - .5) * 4); }
+  return [x, y];
+}
+function updateAmbient(dt) {
+  const [cx, cy] = camera();
+  for (const f of fireflies) {
+    f.vx += (Math.random() - .5) * 60 * dt; f.vy += (Math.random() - .5) * 60 * dt;
+    f.vx *= 0.98; f.vy *= 0.98; f.x += f.vx * dt; f.y += f.vy * dt; f.ph += dt * 2;
+    if (f.x < cx - 60 || f.x > cx + VW + 60 || f.y < cy - 60 || f.y > cy + VH + 60) { f.x = cx + Math.random() * VW; f.y = cy + Math.random() * VH; f.vx = f.vy = 0; }
+  }
+  for (const l of leaves) {
+    l.ph += dt; l.y += 13 * dt; l.x += (Math.sin(l.ph * 1.7) * 12 + 5) * dt;
+    if (l.y > VH + 4) { l.y = -4; l.x = Math.random() * VW; }
+    if (l.x > VW + 4) l.x = -4;
+  }
+}
+
+/* ---------- render ---------- */
+let OVERLAY = null;
+function buildOverlay() {
+  OVERLAY = mk(VW, VH); const g = OVERLAY.getContext('2d');
+  const lin = g.createLinearGradient(0, 0, VW, VH);
+  lin.addColorStop(0, 'rgba(255,196,120,0.10)'); lin.addColorStop(0.6, 'rgba(255,196,120,0)');
+  g.fillStyle = lin; g.fillRect(0, 0, VW, VH);
+  const rad = g.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
+  rad.addColorStop(0, 'rgba(6,14,9,0)'); rad.addColorStop(1, 'rgba(6,14,9,0.55)');
+  g.fillStyle = rad; g.fillRect(0, 0, VW, VH);
+}
+function glow(g, x, y, r, rgbStr, a) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(${rgbStr},${a})`); gr.addColorStop(1, `rgba(${rgbStr},0)`);
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalCompositeOperation = 'source-over';
+}
+function drawStaff(g, bx, by, dir, glowA) {
+  const off = { down: [13, 5], up: [0, 5], right: [14, 6], left: [0, 6] }[dir];
+  const sx = bx + off[0], top = by + off[1], bot = by + 21;
+  g.fillStyle = '#8b5a2b'; g.fillRect(sx, top, 1, bot - top);
+  g.fillStyle = '#5c3a1c'; g.fillRect(sx + 1, top, 1, bot - top);
+  g.fillRect(sx - 1, top - 2, 1, 3); g.fillRect(sx + 2, top - 2, 1, 3);
+  g.fillStyle = '#9ff0d8'; g.fillRect(sx, top - 5, 2, 1);
+  g.fillStyle = '#ffffff'; g.fillRect(sx, top - 4, 1, 2);
+  g.fillStyle = '#4fc4b0'; g.fillRect(sx + 1, top - 4, 1, 2);
+  g.fillStyle = '#2f8f80'; g.fillRect(sx, top - 2, 2, 1);
+  glow(g, sx + 1, top - 3, 6 + glowA * 10, '159,240,216', 0.35 + glowA * 0.4);
+}
+function drawFairy(g, bx, by, dir, frame, flap, glowA) {
+  const wingKey = dir === 'up' || dir === 'down' ? 'fb' : dir;
+  const ax = dir === 'right' ? 6 : dir === 'left' ? 9 : 8;
+  const wing = WINGS[wingKey][flap];
+  const wx = bx + ax - 15, wy = by + 1;
+  if (dir !== 'up') g.drawImage(wing, wx, wy);
+  g.drawImage(SPR[dir][frame], bx, by);
+  if (dir === 'up') g.drawImage(wing, wx, wy);
+  drawStaff(g, bx, by, dir, glowA);
+}
+function groundShadow(x, y, w) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = 'rgba(12,28,14,0.38)';
+  ctx.fillRect(x - (w >> 1) + 1, y - 1, w - 2, 1); ctx.fillRect(x - (w >> 1), y, w, 1); ctx.fillRect(x - (w >> 1) + 1, y + 1, w - 2, 1);
+}
+function drawPlayer() {
+  const p = player;
+  groundShadow(p.x, p.y, p.flying ? 8 : 10);
+  if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0 && state === 'play') return;
+  const bob = p.flying ? Math.round(Math.sin(time * 6) * 1.2) : 0;
+  const bx = Math.round(p.x - 8), by = Math.round(p.y - 22 - p.flyH) + bob;
+  const frame = p.moving && !p.flying ? [1, 0, 2, 0][Math.floor(p.walkT * 8) % 4] : 0;
+  const flap = [0, 1, 2, 1][Math.floor(p.flapT) % 4];
+  drawFairy(ctx, bx, by, p.dir, frame, flap, Math.max(0, p.castT) / 0.18);
+  glow(ctx, p.x, p.y - 12 - p.flyH, 22, '255,236,180', 0.10);
+}
+function playerRect() { return { x: player.x - 8, y: player.y - 22 - player.flyH, w: 16, h: 22 }; }
+function drawTall(img, x, y, ax, ay, ch) {
+  const dx = Math.round(x - ax), dy = Math.round(y - ay), pr = playerRect();
+  const behind = player.y < y && player.y > dy + 2 && pr.x + pr.w > dx + 2 && pr.x < dx + img.width - 2 && pr.y < dy + ch;
+  if (behind) ctx.globalAlpha = 0.5;
+  ctx.drawImage(img, dx, dy);
+  ctx.globalAlpha = 1;
+}
+function drawElder() {
+  const e = W.elder, s = e.bloom ? ELDER_BLOOM : ELDER, n = gotCount();
+  if (n === 12 && !e.bloom) glow(ctx, e.x, e.y - 20, 50 + Math.sin(time * 3) * 6, '217,204,255', 0.25);
+  drawTall(s.c, e.x, e.y, s.ax, s.ay, s.ch);
+  const dx = Math.round(e.x - s.ax), dy = Math.round(e.y - s.ay);
+  RUNES.forEach(([rx, ry], i) => {
+    const lit = e.bloom || i < n;
+    ctx.fillStyle = lit ? '#e6dcff' : '#2b2219';
+    ctx.fillRect(dx + rx, dy + ry, 1, 2);
+    if (lit) glow(ctx, dx + rx + .5, dy + ry + 1, 4 + Math.sin(time * 3 + i) * 1, '200,180,255', 0.45);
+  });
+}
+function drawPetal(pt) {
+  const bob = Math.round(Math.sin(time * 2.4 + pt.ph) * 2);
+  const a = 0.08 + Math.sin(time * 2 + pt.ph) * 0.03;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = `rgba(190,170,255,${a})`; ctx.fillRect(pt.x - 2, pt.y - 90, 5, 82);
+  ctx.fillStyle = `rgba(230,220,255,${a})`; ctx.fillRect(pt.x - 1, pt.y - 90, 3, 82);
+  ctx.globalCompositeOperation = 'source-over';
+  groundShadow(pt.x, pt.y, 6);
+  glow(ctx, pt.x, pt.y - 9 + bob, 12, '210,195,255', 0.45);
+  ctx.drawImage(PETAL, Math.round(pt.x - 3), Math.round(pt.y - 14 + bob));
+}
+function drawEnemy(e) {
+  const moving = Math.abs(e.vx) + Math.abs(e.vy) > 1;
+  const hop = moving ? Math.abs(Math.sin(e.hopT * (e.chasing ? 11 : 7))) * 3 : 0;
+  groundShadow(e.x, e.y, 10);
+  const fr = hop < 0.6 ? 1 : 0;
+  const img = e.flash > 0 ? THORN_FLASH[fr] : THORN[fr];
+  ctx.drawImage(img, Math.round(e.x - 7), Math.round(e.y - 12 - hop));
+  if (e.chasing) glow(ctx, e.x, e.y - 5 - hop, 7, '255,200,90', 0.2);
+}
+function drawBloom(b) {
+  const k = Math.min(1, b.t / 0.5);
+  if (k < 1) { ctx.drawImage(FLOWER_BLOOM, 0, 7 - Math.ceil(7 * k), 7, Math.ceil(7 * k), Math.round(b.x - 3), Math.round(b.y - Math.ceil(7 * k)), 7, Math.ceil(7 * k)); return; }
+  ctx.drawImage(FLOWER_BLOOM, Math.round(b.x - 3), Math.round(b.y - 7));
+}
+function drawWater(cx, cy) {
+  const tx0 = Math.max(0, Math.floor(cx / TILE)), ty0 = Math.max(0, Math.floor(cy / TILE));
+  const tx1 = Math.min(MW - 1, Math.floor((cx + VW) / TILE)), ty1 = Math.min(MH - 1, Math.floor((cy + VH) / TILE));
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    if (W.G[ty * MW + tx] !== 2) continue;
+    const h = hash(tx, ty), ph = (time * 0.7 + h * 3) % 3;
+    if (ph < 0.7) {
+      const x = tx * 16 + 3 + Math.floor(h * 10), y = ty * 16 + 3 + Math.floor(hash(ty, tx) * 10);
+      ctx.fillStyle = ph < 0.35 ? '#e8fbff' : '#a9dceb';
+      ctx.fillRect(x, y, ph < 0.35 ? 3 : 2, 1);
+    }
+  }
+}
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#0d1712'; ctx.fillRect(0, 0, VW, VH);
+  if (!W) return;
+  const [cx, cy] = camera();
+  ctx.drawImage(GROUND, cx, cy, Math.min(VW, WW - cx), Math.min(VH, WH - cy), 0, 0, Math.min(VW, WW - cx), Math.min(VH, WH - cy));
+  ctx.translate(-cx, -cy);
+  drawWater(cx, cy);
+
+  const list = [];
+  const inView = (x, y, w, up) => x + w > cx && x - w < cx + VW && y > cy - 4 && y - up < cy + VH;
+  for (const t of W.trees) if (inView(t.x, t.y, 20, 48)) list.push({ y: t.y, f: () => drawTall(t.s.c, t.x, t.y, t.s.ax, t.s.ay, t.s.ch) });
+  for (const b of W.bushes) if (inView(b.x, b.y, 10, 14)) list.push({ y: b.y, f: () => ctx.drawImage(b.s.c, b.x - b.s.ax, b.y - b.s.ay) });
+  for (const r of W.rocks) if (inView(r.x, r.y, 8, 10)) list.push({ y: r.y, f: () => ctx.drawImage(r.s.c, r.x - r.s.ax, r.y - r.s.ay) });
+  for (const b of blooms) if (inView(b.x, b.y, 6, 8)) list.push({ y: b.y - 1, f: () => drawBloom(b) });
+  for (const pt of petals) if (!pt.got && inView(pt.x, pt.y, 8, 90)) list.push({ y: pt.y, f: () => drawPetal(pt) });
+  for (const h of hearts) if (inView(h.x, h.y, 6, 10)) list.push({ y: h.y, f: () => { if (h.t > 10 && Math.floor(h.t * 8) % 2) return; groundShadow(h.x, h.y, 6); ctx.drawImage(HEART, Math.round(h.x - 3), Math.round(h.y - 9 + Math.sin(time * 4) * 1.5)); } });
+  for (const e of enemies) if (!e.dead && inView(e.x, e.y, 8, 14)) list.push({ y: e.y, f: () => drawEnemy(e) });
+  if (inView(W.elder.x, W.elder.y, 48, 100)) list.push({ y: W.elder.y, f: drawElder });
+  if (state !== 'over' || player.hp > 0) list.push({ y: player.y + 0.5, f: drawPlayer });
+  list.sort((a, b) => a.y - b.y);
+  for (const d of list) d.f();
+
+  for (const pr of projectiles) {
+    const x = Math.round(pr.x), y = Math.round(pr.y - pr.h);
+    glow(ctx, x, y, 9, '159,240,216', 0.6);
+    ctx.fillStyle = '#9ff0d8'; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1, 1);
+  }
+  for (const pt of particles) {
+    const a = 1 - pt.t / pt.life;
+    ctx.globalAlpha = Math.max(0, a);
+    if (pt.glow) ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = pt.c; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.s, pt.s);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalAlpha = 1;
+  for (const f of fireflies) {
+    const a = 0.5 + Math.sin(f.ph * 1.7) * 0.5;
+    if (a < 0.15) continue;
+    glow(ctx, f.x, f.y, 5, '246,242,160', 0.3 * a);
+    ctx.globalAlpha = a; ctx.fillStyle = '#f6f2a0'; ctx.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); ctx.globalAlpha = 1;
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // light shafts through the canopy
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 3; i++) {
+    const x = ((i * 157 + time * 3 - cx * 0.15) % (VW + 160) + VW + 160) % (VW + 160) - 80, w = 18 + i * 9;
+    ctx.fillStyle = 'rgba(255,226,160,0.045)';
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + w, 0); ctx.lineTo(x + w - 70, VH); ctx.lineTo(x - 70, VH); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  if (OVERLAY) ctx.drawImage(OVERLAY, 0, 0);
+  for (const l of leaves) { ctx.fillStyle = l.c; ctx.fillRect(Math.round(l.x), Math.round(l.y), Math.sin(l.ph * 3) > 0 ? 2 : 1, 1); }
+  if (state !== 'title') drawHUD();
+}
+function drawHUD() {
+  const p = player;
+  for (let i = 0; i < p.maxHp; i++) ctx.drawImage(i < p.hp ? HEART : HEART_EMPTY, 5 + i * 9, 5);
+  ctx.drawImage(PETAL, 5, 14);
+  drawText(`${gotCount()}/12`, 15, 16, gotCount() === 12 ? '#e6dcff' : '#f1e4c2');
+  // wing energy
+  const low = p.energy < 25, bx = 5, by = 26;
+  ctx.fillStyle = '#120c08'; ctx.fillRect(bx, by, 36, 5);
+  ctx.fillStyle = '#23332b'; ctx.fillRect(bx + 1, by + 1, 34, 3);
+  ctx.fillStyle = low && Math.floor(time * 6) % 2 ? '#f4a55d' : (p.flying ? '#e8fbff' : '#9ff0d8');
+  ctx.fillRect(bx + 1, by + 1, Math.round(34 * p.energy / 100), 3);
+  ctx.fillStyle = 'rgba(196,236,250,0.9)'; ctx.fillRect(bx + 38, by, 3, 2); ctx.fillRect(bx + 38, by + 3, 2, 2);
+  // minimap
+  const s = VW >= 330 ? 1 : 0.5, mw = Math.round(MW * s), mh = Math.round(MH * s);
+  const mx = VW - mw - 5, my = Math.ceil(44 / SCALE);
+  ctx.fillStyle = '#120c08'; ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
+  ctx.fillStyle = '#5b3a22'; ctx.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
+  ctx.drawImage(MINI, mx, my, mw, mh);
+  if (Math.floor(time * 2) % 2) { ctx.fillStyle = '#efe6ff'; for (const pt of petals) if (!pt.got) ctx.fillRect(mx + Math.floor(pt.x / 16 * s), my + Math.floor(pt.y / 16 * s), 1, 1); }
+  ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ffffff' : '#ffd86a';
+  ctx.fillRect(mx + Math.floor(p.x / 16 * s) - 1, my + Math.floor(p.y / 16 * s) - 1, 2, 2);
+}
+
+/* title portraits */
+const PORTRAITS = [['pFront', 'down'], ['pSide', 'right'], ['pBack', 'up']].map(([id, dir]) => { const c = $(id); return { g: c.getContext('2d'), dir }; });
+function renderPortraits() {
+  const flap = [0, 1, 2, 1][Math.floor(time * 3.5) % 4];
+  for (const pt of PORTRAITS) {
+    pt.g.clearRect(0, 0, 32, 32);
+    pt.g.imageSmoothingEnabled = false;
+    pt.g.fillStyle = 'rgba(12,28,14,0.5)'; pt.g.fillRect(11, 29, 10, 1); pt.g.fillRect(12, 30, 8, 1);
+    drawFairy(pt.g, 8, 7 + Math.round(Math.sin(time * 2) * 0.6), pt.dir, 0, flap, pt.dir === 'right' ? (Math.sin(time * 3) + 1) * 0.3 : 0);
+  }
+}
+
+/* ---------- loop / resize / boot ---------- */
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  SCALE = Math.max(2, Math.round(Math.min(w / 360, h / 220)));
+  VW = Math.ceil(w / SCALE); VH = Math.ceil(h / SCALE);
+  cv.width = VW; cv.height = VH;
+  cv.style.width = VW * SCALE + 'px'; cv.style.height = VH * SCALE + 'px';
+  ctx.imageSmoothingEnabled = false;
+  buildOverlay();
+}
+addEventListener('resize', resize);
+function loop(ts) {
+  const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
+  if (state !== 'paused') update(dt);
+  render();
+  if (!$('ovTitle').hidden) renderPortraits();
+  requestAnimationFrame(loop);
+}
+function snapshot() {
+  return { seed, state, time: runTime, calmed, p: { x: player.x, y: player.y, hp: player.hp, dir: player.dir, energy: player.energy }, got: petals.map(p => p.got), dead: enemies.map(e => e.dead), blooms: blooms.map(b => [b.x, b.y]) };
+}
+function start(data) {
+  data = data || {};
+  resize();
+  if (data.seed != null && data.p && (data.state === 'play' || data.state === 'paused' || data.state === 'wander')) {
+    newGame(data.seed);
+    Object.assign(player, data.p); player.safe = { x: player.x, y: player.y };
+    (data.got || []).forEach((g, i) => { if (petals[i]) petals[i].got = g; });
+    (data.dead || []).forEach((d, i) => { if (enemies[i]) enemies[i].dead = d; });
+    blooms = (data.blooms || []).map(([x, y]) => ({ x, y, t: 1 }));
+    runTime = data.time || 0; calmed = data.calmed || 0;
+    pause();
+  } else {
+    newGame((Math.random() * 4294967296) >>> 0);
+    state = 'title'; showOverlay('ovTitle');
+  }
+  requestAnimationFrame(loop);
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(snapshot);
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
