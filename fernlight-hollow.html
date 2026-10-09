@@ -486,7 +486,7 @@ const PAL = { x: 60.5, z: 9.5 };
 const V = (x, z) => [VILLAGE.x + x, VILLAGE.z + z];
 const SPOTS = {
   fennel: V(2.7, 5), board: V(3.8, 5.9),
-  bram: V(-4.4, 1.6), forge: V(-6.1, 1.2), anvil: V(-5.1, 2.6),
+  bram: V(-4.4, 1.6), forge: V(-6.1, 1.2), anvil: V(-4.6, 0.1),
   lune: V(5.4, 1.6), stall: V(7, 1.4), fountain: V(4.2, -6.2), rowan: V(-2.4, 7.2), kitchen: V(-2.6, 8.8),
   queen: [PAL.x, PAL.z + 4.4],
   houses: [V(-6, -4.2), V(7, -4.2), V(-5.4, 7.4), V(6.4, 7.6)],
@@ -1149,7 +1149,7 @@ const LEAF_COLS = ['#e09a3a', '#c0702a', '#9cc452', '#f2c15a'].map(c => new THRE
 const leaves = Array.from({ length: LV.n }, (_, i) => ({ x: 0, y: -100, z: 0, ph: Math.random() * 6, c: LEAF_COLS[i % 4] }));
 
 /* ---------- build the 3D world ---------- */
-let WORLD = null, OBS = null, WALLS = [], MINI = null, ELDER3D = null, FORGE_LIGHT = null, KITCHEN_POT = null;
+let WORLD = null, OBS = null, WALLS = [], MINI = null, ELDER3D = null, FORGE_LIGHT = null, FORGE_FIRE = null, KITCHEN_POT = null;
 const dummy = new THREE.Object3D();
 function instanced(geo, mat, items, shadow) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
@@ -1368,6 +1368,41 @@ function buildFalls() {
     addObs(fl.x, fl.z, 1.35, 'rock', 3.4);
   }
 }
+const lathe = (pts, seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+const HOUSE_MAT = {
+  greenCap: new THREE.MeshLambertMaterial({ map: (() => { const c = mk(16, 16), g = c.getContext('2d'); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = hash(x, y) < 0.15 ? '#3f7a2a' : '#4c8f30'; g.fillRect(x, y, 1, 1); } g.fillStyle = '#b8d880'; for (const [x, y, s] of [[2, 2, 3], [9, 1, 3], [6, 8, 3], [12, 9, 2], [1, 11, 2], [13, 4, 2]]) g.fillRect(x, y, s, s); return tex(c, true); })(), side: THREE.DoubleSide }),
+  stem: new THREE.MeshLambertMaterial({ color: 0xe8d4a4 }),
+  tiles: new THREE.MeshLambertMaterial({ map: brickTex('#e8743a', '#f29458', '#a8461e'), side: THREE.DoubleSide }),
+  pinkWall: new THREE.MeshLambertMaterial({ color: 0xf8d8cc }),
+  greenDoor: new THREE.MeshLambertMaterial({ map: barkTex({ o: '#1f4a1c', s: '#2f6a2a', m: '#3c7a32', l: '#5a9a44' }) }),
+  vine: flat('#3f7a2a'), rose: new THREE.MeshBasicMaterial({ color: 0xf48ab0 }), lamp: new THREE.MeshBasicMaterial({ color: 0xd8ff8a }),
+};
+function buildMushroomHouse(h) {
+  addMesh(h, lathe([[0.9, 0], [1.0, 0.5], [0.98, 1.1], [0.88, 1.6]]), HOUSE_MAT.stem, 0, 0, 0);
+  addMesh(h, lathe([[0.01, 1.2], [0.8, 1.12], [1.45, 0.88], [1.9, 0.5], [2.05, 0.18], [1.9, 0.02], [1.4, 0.12], [0.85, 0.2]]), HOUSE_MAT.greenCap, 0, 1.45, 0);
+  addMesh(h, new THREE.ConeGeometry(0.28, 1.3, 7), flat('#c9a46a'), 0.75, 3.0, -0.35, { rz: -0.35 });
+  for (let k = 0; k < 4; k++) addMesh(h, BOX(0.32, 0.05, 0.05), HOUSE_MAT.vine, 0.75 + 0.18 - k * 0.08, 2.6 + k * 0.28, -0.35 + (k % 2 ? 0.1 : -0.1), { rz: -0.9, shadow: false });
+  addMesh(h, CYL(0.38, 0.38, 0.06, 14), HOUSE_MAT.greenDoor, 0, 0.62, 0.97, { rx: Math.PI / 2, s: [1, 1, 1.5] });
+  addMesh(h, CYL(0.43, 0.43, 0.04, 14), flat('#6a4a2a'), 0, 0.62, 0.955, { rx: Math.PI / 2, s: [1, 1, 1.5], shadow: false });
+  for (let k = 0; k < 3; k++) addMesh(h, BOX(0.8 - k * 0.1, 0.07, 0.22), MAT.wood, 0, 0.035 + k * 0.07, 1.25 - k * 0.15);
+  addMesh(h, BOX(0.32, 0.26, 0.05), MAT.window, -0.62, 1.05, 0.78, { ry: -0.6, shadow: false });
+  for (const s of [-1, 1]) { addMesh(h, CYL(0.025, 0.025, 0.9, 5), flat('#4a3a2a'), s * 0.75, 0.45, 1.3); addMesh(h, GEO.octa, HOUSE_MAT.lamp, s * 0.75, 0.95, 1.3, { s: [0.08, 0.11, 0.08], shadow: false }); const gl = glowSprite(0xd8ff8a, 0.7, 0.7); gl.position.set(s * 0.75, 0.95, 1.3); h.add(gl); }
+  for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; addMesh(h, BOX(0.04, 0.3 + (k % 3) * 0.12, 0.04), HOUSE_MAT.vine, Math.sin(a) * 1.85, 1.35, Math.cos(a) * 1.85, { shadow: false }); if (k % 2) addMesh(h, BOX(0.06, 0.06, 0.06), HOUSE_MAT.rose, Math.sin(a) * 1.87, 1.22, Math.cos(a) * 1.87, { shadow: false }); }
+}
+function buildTileCottage(h) {
+  addMesh(h, CYL(1.0, 1.05, 1.6, 14), HOUSE_MAT.pinkWall, 0, 0.8, 0);
+  addMesh(h, lathe([[0.01, 2.75], [0.3, 2.6], [0.75, 2.15], [1.15, 1.4], [1.45, 0.6], [1.5, 0.2], [1.3, 0.0], [0.9, 0.05]]), HOUSE_MAT.tiles, 0, 1.4, 0);
+  addMesh(h, BOX(0.42, 0.5, 0.4), HOUSE_MAT.tiles, -0.35, 2.85, 0.75, { rx: -0.3 });
+  addMesh(h, BOX(0.26, 0.3, 0.05), MAT.window, -0.35, 2.85, 0.97, { rx: -0.3, shadow: false });
+  addMesh(h, BOX(0.5, 0.8, 0.06), flat('#7a4a2a'), 0.15, 0.42, 1.0);
+  addMesh(h, CYL(0.25, 0.25, 0.06, 12), flat('#7a4a2a'), 0.15, 0.82, 1.0, { rx: Math.PI / 2 });
+  addMesh(h, BOX(0.62, 0.92, 0.04), flat('#f2b8c8'), 0.15, 0.46, 0.985, { shadow: false });
+  addMesh(h, CYL(0.18, 0.18, 0.05, 12), MAT.window, 0.75, 1.0, 0.62, { rx: Math.PI / 2, ry: 0.7, shadow: false });
+  for (let k = 0; k < 4; k++) addMesh(h, BOX(0.5, 0.08, 0.3), flat('#e8a080'), 1.05 + k * 0.05, 0.04 + k * 0.08, 0.6 - k * 0.22);
+  const bush = []; for (let k = 0; k < 6; k++) { const a = -0.6 + k * 0.32; bush.push({ x: Math.sin(a) * 1.15, y: 0.3 + (k % 3) * 0.35, z: Math.cos(a) * 1.15 - 0.2, sx: 0.32, sy: 0.3, sz: 0.32, c: new THREE.Color('#4c8a3a') }); }
+  h.add(instanced(GEO.blob, MAT.leaf, bush, true));
+  for (const b of bush) addMesh(h, BOX(0.07, 0.07, 0.07), HOUSE_MAT.rose, b.x * 1.1, b.y + 0.1, b.z * 1.1, { shadow: false });
+}
 function buildVillage() {
   // stone garden fountain
   const [ftx, ftz] = SPOTS.fountain, ft = new THREE.Group(); ft.position.set(ftx, 0, ftz); WORLD.add(ft);
@@ -1379,21 +1414,49 @@ function buildVillage() {
   addMesh(ft, CYL(0.07, 0.1, 0.35, 6), sand, 0, 1.55, 0);
   addObs(ftx, ftz, 1.1, 'fountain', 1.8);
   // Bram's forge
+  // Bram's forge: an open timber workshop on dark iron beams with a magical cyan forge fire (local +z faces the village)
   const [fx, fz] = SPOTS.forge, fg = new THREE.Group(); fg.position.set(fx, 0, fz); fg.rotation.y = Math.PI / 2; WORLD.add(fg);
-  addMesh(fg, BOX(1.4, 1.0, 1.0), MAT.stoneGrey, 0, 0.5, 0);
-  addMesh(fg, BOX(0.75, 0.38, 0.05), new THREE.MeshBasicMaterial({ color: 0xff7a2a }), 0, 0.45, 0.51, { shadow: false });
-  addMesh(fg, BOX(1.0, 0.1, 0.65), new THREE.MeshBasicMaterial({ color: 0xff9a40 }), 0, 1.03, 0, { shadow: false });
-  addMesh(fg, BOX(0.45, 1.9, 0.45), MAT.stoneGrey, 0.35, 1.9, -0.25);
-  const fgl = glowSprite(0xff8a3a, 1.8, 0.7); fgl.position.set(0, 0.9, 0.3); fg.add(fgl);
+  const planks = new THREE.MeshLambertMaterial({ map: barkTex({ o: '#2a160c', s: '#4a2a18', m: '#5e3820', l: '#76482a' }) });
+  const ironB = flat('#4a4d55'), rivet = flat('#8a8e96'), cyan = new THREE.MeshBasicMaterial({ color: 0x6ff0ff });
+  addMesh(fg, BOX(3.4, 0.06, 2.0), planks, 0, 0.03, 0, { shadow: false });
+  addMesh(fg, BOX(3.4, 2.3, 0.1), planks, 0, 1.15, -1.0);
+  for (const s of [-1, 1]) addMesh(fg, BOX(0.1, 1.0, 2.0), planks, s * 1.7, 0.5, 0);
+  for (const [px, pz] of [[-1.7, -1], [1.7, -1], [-1.7, 1], [1.7, 1]]) { addMesh(fg, BOX(0.17, 2.45, 0.17), ironB, px, 1.22, pz); addMesh(fg, BOX(0.07, 0.07, 0.19), rivet, px, 2.2, pz); addMesh(fg, BOX(0.07, 0.07, 0.19), rivet, px, 0.3, pz); }
+  for (const pz of [-1, 1]) addMesh(fg, BOX(3.7, 0.18, 0.18), ironB, 0, 2.38, pz);
+  for (const s of [-1, 1]) {
+    addMesh(fg, BOX(2.15, 0.08, 2.5), planks, s * 0.95, 2.95, 0, { rz: -s * 0.55 });
+    addMesh(fg, BOX(2.25, 0.16, 0.16), ironB, s * 0.95, 3.0, 1.26, { rz: -s * 0.55 });
+    addMesh(fg, BOX(1.0, 0.12, 0.12), ironB, s * 0.45, 2.75, 1.05, { rz: s * 0.7 });
+  }
+  addMesh(fg, BOX(0.14, 0.95, 0.14), ironB, 0, 2.85, 1.05);
+  addMesh(fg, BOX(0.42, 0.18, 0.14), ironB, 0, 2.95, 1.13); addMesh(fg, BOX(0.1, 0.32, 0.14), ironB, 0, 2.74, 1.13);
+  addMesh(fg, BOX(0.5, 1.7, 0.5), new THREE.MeshLambertMaterial({ map: brickTex('#9a5a3a', '#7a4228', '#4a2a1a') }), 1.15, 3.1, -0.6);
+  addMesh(fg, BOX(0.6, 0.1, 0.6), ironB, 1.15, 3.98, -0.6);
+  addMesh(fg, BOX(0.85, 0.8, 0.7), MAT.stoneGrey, -1.05, 0.4, -0.55);
+  addMesh(fg, BOX(0.5, 0.3, 0.05), cyan, -1.05, 0.45, -0.19, { shadow: false });
+  const fgl = glowSprite(0x5fe8ff, 1.6, 0.8); fgl.position.set(-1.05, 0.95, -0.5); fg.add(fgl);
+  const core = glowSprite(0xffa040, 0.45, 0.9); core.position.set(-1.05, 0.88, -0.5); fg.add(core);
+  [[-0.3, 'axe'], [0.05, 'tongs'], [0.35, 'sword'], [0.65, 'sword']].forEach(([x, kind]) => {
+    addMesh(fg, BOX(0.035, kind === 'sword' ? 0.6 : 0.45, 0.03), kind === 'sword' ? cyan : ironB, x, 1.45, -0.93, { shadow: false });
+    addMesh(fg, BOX(kind === 'axe' ? 0.16 : 0.08, 0.08, 0.03), kind === 'tongs' ? ironB : cyan, x, kind === 'sword' ? 1.2 : 1.7, -0.92, { shadow: false });
+  });
+  for (const [gx, gy, r] of [[1.0, 1.5, 0.2], [1.3, 1.25, 0.14], [1.05, 1.0, 0.12]]) addMesh(fg, new THREE.TorusGeometry(r, 0.045, 6, 12), ironB, gx, gy, -0.92);
+  addMesh(fg, BOX(1.0, 0.08, 0.5), MAT.wood, 0.25, 0.7, -0.6); for (const s of [-1, 1]) addMesh(fg, BOX(0.08, 0.66, 0.08), MAT.wood, 0.25 + s * 0.42, 0.33, -0.6);
+  addMesh(fg, BOX(0.8, 0.08, 0.5), MAT.wood, 1.2, 0.7, -0.6); for (const s of [-1, 1]) addMesh(fg, BOX(0.08, 0.66, 0.08), MAT.wood, 1.2 + s * 0.32, 0.33, -0.6);
+  addMesh(fg, new THREE.SphereGeometry(0.11, 8, 6), cyan, 1.3, 0.85, -0.6, { shadow: false });
+  const orb = glowSprite(0x6ff0ff, 0.6, 0.7); orb.position.set(1.3, 0.85, -0.6); fg.add(orb);
+  for (const s of [-1, 1]) { addMesh(fg, CYL(0.28, 0.25, 0.7, 10), planks, s * 2.1, 0.35, 0.55); for (const y of [0.15, 0.55]) addMesh(fg, CYL(0.29, 0.29, 0.04, 10), ironB, s * 2.1, y, 0.55); }
   const [ax, az] = SPOTS.anvil;
   addMesh(WORLD, BOX(0.22, 0.3, 0.22), MAT.iron, ax, 0.15, az);
   addMesh(WORLD, BOX(0.5, 0.12, 0.2), MAT.iron, ax, 0.36, az);
   addMesh(WORLD, new THREE.ConeGeometry(0.07, 0.2, 4), MAT.iron, ax + 0.33, 0.36, az, { rz: -Math.PI / 2 });
-  for (const s of [-0.5, 0.5]) addMesh(WORLD, BOX(0.08, 1.2, 0.08), MAT.wood, fx - 0.2, 0.6, fz + 1.2 + s);
-  addMesh(WORLD, BOX(0.08, 0.08, 1.1), MAT.wood, fx - 0.2, 1.1, fz + 1.2);
-  for (let i = 0; i < 3; i++) { const sw = makeSword(i === 1 ? 'moon' : 'thorn'); sw.position.set(fx - 0.15, 0.45, fz + 0.85 + i * 0.35); WORLD.add(sw); }
-  FORGE_LIGHT = new THREE.PointLight(0xff8a3a, 1.3, 5, 2); FORGE_LIGHT.position.set(fx + 0.7, 1, fz); WORLD.add(FORGE_LIGHT);
-  addObs(fx, fz, 0.85, 'forge', 2.5); addObs(ax, az, 0.35, 'anvil', 0.5); addObs(fx - 0.2, fz + 1.2, 0.35, 'rack', 1.2);
+  fg.updateMatrixWorld(true);
+  const fw = (x, z) => fg.localToWorld(new THREE.Vector3(x, 0, z));
+  FORGE_FIRE = fg.localToWorld(new THREE.Vector3(-1.05, 0.9, -0.5));
+  FORGE_LIGHT = new THREE.PointLight(0x5fe8ff, 1.4, 6, 2); FORGE_LIGHT.position.copy(FORGE_FIRE); WORLD.add(FORGE_LIGHT);
+  for (const [x, z, r, k] of [[-1.05, -0.55, 0.5, 'forge'], [0.25, -0.6, 0.45, 'bench'], [1.2, -0.6, 0.4, 'bench'], [-1.7, 0, 0.25, 'wall'], [1.7, 0, 0.25, 'wall'], [-1.7, 0.7, 0.2, 'wall'], [1.7, 0.7, 0.2, 'wall'], [-2.1, 0.55, 0.32, 'barrel'], [2.1, 0.55, 0.32, 'barrel']]) { const v = fw(x, z); addObs(v.x, v.z, r, k, 2.5); }
+  for (let i = -3; i <= 3; i++) { const v = fw(i * 0.5, -1); addObs(v.x, v.z, 0.3, 'wall', 2.5); }
+  addObs(ax, az, 0.35, 'anvil', 0.5);
   // Lune's fashion stall
   const [sx, sz] = SPOTS.stall, st = new THREE.Group(); st.position.set(sx, 0, sz); st.rotation.y = -Math.PI / 2; WORLD.add(st);
   for (const [px, pz] of [[-0.9, -0.55], [0.9, -0.55], [-0.9, 0.55], [0.9, 0.55]]) addMesh(st, BOX(0.08, 1.9, 0.08), MAT.wood, px, 0.95, pz);
@@ -1427,16 +1490,12 @@ function buildVillage() {
   addMesh(kg, BOX(1.5, 0.05, 0.8), new THREE.MeshLambertMaterial({ map: stripeTex('#d6455a', '#fff6e0') }), 0.55, 1.62, 0.15, { rx: 0.1 });
   KITCHEN_POT = new THREE.Vector3(kx - 0.7, 0.7, kz);
   addObs(kx - 0.7, kz, 0.5, 'pot', 0.8); addObs(kx + 0.55, kz + 0.1, 0.75, 'counter', 1.6);
-  // mushroom cottages
-  for (const [hx, hz] of SPOTS.houses) {
+  // two kinds of cottage: green-capped mushroom houses and round cottages with tall tiled roofs
+  SPOTS.houses.forEach(([hx, hz], i) => {
     const h = new THREE.Group(); h.position.set(hx, 0, hz); h.rotation.y = Math.atan2(VILLAGE.x - hx, VILLAGE.z - hz); WORLD.add(h);
-    addMesh(h, CYL(0.75, 0.9, 1.7, 10), MAT.cream, 0, 0.85, 0);
-    addMesh(h, new THREE.SphereGeometry(1.55, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.cap, 0, 1.55, 0, { s: [1, 0.75, 1] });
-    addMesh(h, BOX(0.5, 0.85, 0.06), MAT.wood, 0, 0.43, 0.85, { shadow: false });
-    addMesh(h, CYL(0.25, 0.25, 0.06, 10), MAT.wood, 0, 0.85, 0.85, { rx: Math.PI / 2, shadow: false });
-    addMesh(h, BOX(0.3, 0.3, 0.06), MAT.window, 0.5, 1.15, 0.7, { ry: 0.5, shadow: false });
-    addObs(hx, hz, 0.95, 'house', 2.5);
-  }
+    if (i % 3 === 0) buildMushroomHouse(h); else buildTileCottage(h);
+    addObs(hx, hz, 1.05, 'house', 3);
+  });
 }
 
 /* ---------- the fairies of the hollow ---------- */
@@ -2266,7 +2325,7 @@ function update(dt) {
   const q = npc('queen');
   if (q && Math.random() < dt * 8) spawnP(q.x + (Math.random() - .5) * 0.8, q.flyH + 0.4 + Math.random() * 1.2, q.z + (Math.random() - .5) * 0.8, 0, 0.3, 0, 1.2, Math.random() < .5 ? '#ffe08a' : '#ffffff');
   if (KITCHEN_POT && Math.random() < dt * 6) spawnP(KITCHEN_POT.x + (Math.random() - .5) * 0.4, 0.75, KITCHEN_POT.z + (Math.random() - .5) * 0.4, 0, 0.5, 0, 1.6, '#cfe8c0');
-  if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (Math.random() < dt * 4) spawnP(SPOTS.forge[0] + (Math.random() - .5) * 0.6, 1.1, SPOTS.forge[1] + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.2, (Math.random() - .5) * 0.3, 1, '#ffb060', 0.6); }
+  if (FORGE_LIGHT) { FORGE_LIGHT.intensity = 1.1 + Math.sin(time * 13) * 0.15 + Math.sin(time * 7.3) * 0.1; if (FORGE_FIRE && Math.random() < dt * 6) spawnP(FORGE_FIRE.x + (Math.random() - .5) * 0.4, FORGE_FIRE.y, FORGE_FIRE.z + (Math.random() - .5) * 0.4, (Math.random() - .5) * 0.3, 1.1, (Math.random() - .5) * 0.3, 1.1, Math.random() < 0.7 ? '#7ff0ff' : '#ffb060', 0.5); }
   for (const fl of W.falls) if (fl.base && Math.random() < dt * 14) spawnP(fl.base.x + (Math.random() - .5) * 0.7, 0.15, fl.base.z + (Math.random() - .5) * 0.5, (Math.random() - .5) * 0.6, 0.9 + Math.random(), (Math.random() - .5) * 0.6, 0.9, '#e2f6ff', 1.2);
   { const [ftx, ftz] = SPOTS.fountain; if (Math.random() < dt * 22) spawnP(ftx + (Math.random() - .5) * 0.06, 1.75, ftz + (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.9, 1.2 + Math.random() * 0.4, (Math.random() - .5) * 0.9, 0.9, '#bfe6ff', 3.2); }
   updateParticles(dt);
