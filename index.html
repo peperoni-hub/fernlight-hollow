@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Silkscreen&display=swap">
 <style>
 :root{
-  /* Layout: full-bleed low-res 3D view with a pixel HUD; story panels are carved bark plaques floating over the woods */
+  /* Layout: full-screen top-down 2D pixel view with a pixel HUD; story panels are carved bark plaques floating over the woods */
   --night:#0d1712;
   --bark:#2b1c12;
   --bark-edge:#5b3a22;
@@ -1304,10 +1304,35 @@ function paintFountain() {
 }
 function paintElder(bloom) {
   const P = new Pix(240, 300, 120, 290), p = bloom ? PALS.bloom : PALS.elder;
-  trunk(P, 120, 288, 100, 40, { o: '#1f1610', d: '#3b2a1e', m: '#54402e', l: '#6e5640', h: '#86704e' });
-  for (let i = 0; i < 6; i++) { const a = (i / 5) * Math.PI, x = 120 + Math.cos(a) * 34; for (let k = 0; k < 18; k++) { const xx = x + Math.cos(a) * k * 0.7, yy = 284 + k * 0.2 - Math.sin(k * 0.3) * 2; for (let w = -3; w <= 3; w++) P.set(xx, yy + w * 0.6, pk(w < -1 ? '#6e5640' : w < 2 ? '#54402e' : '#3b2a1e')); } }
+  const B = { d: '#3b2a1e', m: '#54402e', l: '#6e5640', h: '#86704e' }, shadeY = 206;
+  const barkAt = (x, y, side) => { let c = side < -0.4 ? B.l : side < 0.4 ? B.m : B.d; if (y < shadeY || (y < shadeY + 6 && (x + y) % 2 === 0)) c = side < -0.4 ? B.m : B.d; return pk(c); };
+  // thick limbs that grow out of the trunk and up into the crown, so the leaves sit on real branches
+  const limb = (x0, y0, x1, y1, w0, w1) => {
+    const L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+    for (let i = 0; i <= L * 2; i++) {
+      const t = i / (L * 2), w = w0 + (w1 - w0) * t, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 5;
+      for (let k = -w; k <= w; k += 0.5) P.set(x + nx * k, y + ny * k, barkAt(x, y, (nx * k) / w));
+    }
+  };
+  limb(112, 214, 62, 150, 9, 4); limb(128, 210, 176, 146, 9, 4); limb(118, 196, 112, 112, 8, 4); limb(108, 232, 48, 182, 6, 2.5); limb(132, 226, 190, 186, 6, 2.5);
+  // a tapering trunk that rises into the leaves, leaning a little, with bark grooves and flared roots
+  const top = 150, by = 288;
+  for (let y = top; y <= by; y++) {
+    const t = (y - top) / (by - top), half = 12 + 9 * t + (t > 0.78 ? ((t - 0.78) / 0.22) ** 2 * 22 : 0), cx = 120 + Math.sin(y * 0.035) * 3;
+    for (let x = Math.round(cx - half); x <= cx + half; x++) {
+      const u = (x - cx) / half;
+      let c = barkAt(x, y, u * 1.2 - 0.1);
+      if ((Math.round(x - cx) * 3 + ((y / 6) | 0)) % 7 === 0 && y >= shadeY) c = pk(B.d);
+      if (u < -0.6 && y >= shadeY && hash(x, y) < 0.08) c = pk(B.h);
+      P.set(x, y, c);
+    }
+  }
+  for (let i = 0; i < 6; i++) { const a = (i / 5) * Math.PI, x = 120 + Math.cos(a) * 34; for (let k = 0; k < 18; k++) { const xx = x + Math.cos(a) * k * 0.7, yy = 284 + k * 0.2 - Math.sin(k * 0.3) * 2; for (let w = -3; w <= 3; w++) P.set(xx, yy + w * 0.6, pk(w < -1 ? B.l : w < 2 ? B.m : B.d)); } }
+  for (let i = 0; i < 60; i++) { const x = 100 + hash(i, 2) * 40, y = 270 + hash(3, i) * 18; if (P.get(x, y)) P.set(x, y, pk(hash(i, 7) < 0.5 ? '#4c8a3a' : '#6aa84a')); }
   ell(P, 120, 250, 9, 15, pk('#140c10'));
-  crown(P, 75, 140, 62, 50, p, 7); crown(P, 165, 136, 60, 48, p, 8); crown(P, 120, 110, 84, 64, p, 9);
+  // the crown, plus a low skirt of leaves that hangs over where the trunk and branches meet it
+  crown(P, 72, 140, 62, 50, p, 7); crown(P, 168, 136, 60, 48, p, 8); crown(P, 120, 108, 84, 64, p, 9);
+  for (let i = 0; i < 8; i++) lump(P, 50 + i * 20, 178 + (i % 2) * 7 + hash(i, 3) * 4, 15 + hash(i, 5) * 5, p, 40 + i * 11);
   outline(P); return P.flush();
 }
 function paintFalls() {
