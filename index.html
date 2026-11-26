@@ -767,7 +767,34 @@ function computeLevels(W) {
     for (let k = 0; k < grp.length; k++) { const j = grp[k], x = j % MW, z = (j / MW) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const q = nz * MW + nx; if (!seen[q] && (W.G[q] === 2 || W.G[q] === 3)) { seen[q] = 1; grp.push(q); } } }
     let m = 9; for (const j of grp) m = Math.min(m, LV[j]); for (const j of grp) LV[j] = m;
   }
-  for (let i = 0; i < MW * (MH - 1); i++) if ((W.G[i] === 1 || W.G[i] === 3) && LV[i] > LV[i + MW]) STAIR[i] = 1;
+  // small raised or sunken patches are smoothed into the ground around them, so only real hills remain
+  for (let pass = 0; pass < 3; pass++) {
+    const comp = new Int32Array(MW * MH).fill(-1);
+    for (let s = 0; s < MW * MH; s++) {
+      if (comp[s] >= 0 || W.G[s] === 2 || W.G[s] === 3) continue;
+      const grp = [s], lv = LV[s]; comp[s] = s;
+      for (let k = 0; k < grp.length; k++) { const j = grp[k], x = j % MW, z = (j / MW) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const q = nz * MW + nx; if (comp[q] < 0 && LV[q] === lv && W.G[q] !== 2 && W.G[q] !== 3) { comp[q] = s; grp.push(q); } } }
+      if (grp.length >= 40) continue;
+      const cnt = {};
+      for (const j of grp) { const x = j % MW, z = (j / MW) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const q = nz * MW + nx; if (LV[q] !== lv && W.G[q] !== 2) cnt[LV[q]] = (cnt[LV[q]] || 0) + 1; } }
+      const to = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+      if (to != null) for (const j of grp) LV[j] = +to;
+    }
+  }
+  // the ruins and the ground hidden behind their wall can't be walked on
+  if (W.ruins) for (let z = 0; z < MH; z++) for (let x = 0; x < MW; x++) if (Math.abs(x + .5 - W.ruins.x) < 5 && z + .5 < W.ruins.z - 1.4 && z + .5 > W.ruins.z - 6) W.O[z * MW + x] = 5;
+  // a cliff is a wall; only a few spots get a staircase: one per stretch of cliff, where a path crosses it
+  for (let z = 0; z < MH - 1; z++) {
+    let x = 0;
+    while (x < MW) {
+      const i = z * MW + x;
+      if (LV[i] <= LV[i + MW]) { x++; continue; }
+      const a = LV[i], b = LV[i + MW], s = x;
+      while (x < MW && LV[z * MW + x] === a && LV[z * MW + x + MW] === b) x++;
+      const paths = []; for (let k = s; k < x; k++) { const g = W.G[z * MW + k], g2 = W.G[z * MW + k + MW]; if ((g === 1 || g === 3) && g2 !== 2 && W.O[z * MW + k] !== 5) paths.push(k); }
+      if (paths.length) STAIR[z * MW + paths[paths.length >> 1]] = 1;
+    }
+  }
   W.LV = LV; W.STAIR = STAIR; W.palLv = lp;
   connectLevels(W);
 }
@@ -790,12 +817,27 @@ function connectLevels(W) {
       }
     }
   };
+  // only ground worth visiting gets connected: a real area (30+ tiles) or a spot holding a moonpetal;
+  // tiny pockets squeezed between trees and cliffs are left alone (you can still fly in)
+  const petals = new Set(W.petalTiles.map(t => t.y * MW + t.x)), worth = new Uint8Array(N), seen = new Uint8Array(N);
+  const label = () => {
+    worth.fill(0); seen.fill(0);
+    for (let s = 0; s < N; s++) {
+      if (reach[s] || seen[s] || !open(s)) continue;
+      const grp = [s]; seen[s] = 1; let petal = petals.has(s);
+      for (let k = 0; k < grp.length; k++) {
+        const i = grp[k], x = i % MW, z = (i / MW) | 0;
+        for (let d = 0; d < 4; d++) { const nx = x + DX[d], nz = z + DZ[d]; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const j = nz * MW + nx; if (seen[j] || reach[j] || !open(j) || stepBlocked(x, z, nx, nz, W)) continue; seen[j] = 1; grp.push(j); if (petals.has(j)) petal = true; }
+      }
+      if (grp.length >= 30 || petal) for (const i of grp) worth[i] = 1;
+    }
+  };
   for (let guard = 0; guard < 600; guard++) {
-    flood();
+    flood(); label();
     // best fix: a staircase on a south-facing cliff with reached ground on one side and unreached ground on the other
     let best = -1, bestScore = -1;
     for (let i = MW; i < N - MW; i++) {
-      const j = i + MW, x = i % MW; if (x < 2 || x > MW - 3 || STAIR[i] || LV[i] <= LV[j] || !open(i) || !open(j) || reach[i] === reach[j]) continue;
+      const j = i + MW, x = i % MW; if (x < 2 || x > MW - 3 || STAIR[i] || LV[i] <= LV[j] || !open(i) || !open(j) || reach[i] === reach[j] || !worth[reach[i] ? j : i]) continue;
       const score = (W.G[i] === 1 || W.G[j] === 1 ? 2 : 0) + (LV[i - 1] === LV[i] && LV[i + 1] === LV[i] ? 1 : 0) + hash(i, W.seed & 1023) * 0.5;
       if (score > bestScore) { bestScore = score; best = i; }
     }
@@ -803,7 +845,7 @@ function connectLevels(W) {
     // otherwise the ground is only cut off by side edges: let the cut-off tiles touching reached ground slope down to it
     let merged = 0;
     for (let i = 0; i < N; i++) {
-      if (reach[i] || !open(i)) continue;
+      if (reach[i] || !open(i) || !worth[i]) continue;
       const x = i % MW, z = (i / MW) | 0;
       for (let d = 0; d < 4; d++) { const nx = x + DX[d], nz = z + DZ[d]; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const j = nz * MW + nx; if (reach[j] && open(j)) { LV[i] = LV[j]; q.push(j); merged++; break; } }
     }
@@ -904,6 +946,44 @@ function crown(P, cx, cy, rx, ry, p, seed) {
   L.push({ x: cx - rx * 0.15, y: cy - ry * 0.35, r: rx * 0.42 }, { x: cx + rx * 0.2, y: cy - ry * 0.1, r: rx * 0.4 });
   L.sort((a, b) => a.y - b.y).forEach((l, i) => lump(P, l.x, l.y, l.r, p, seed + i * 17));
 }
+// One full, leafy crown: a single soft silhouette (no outlined balls inside) shaded by the light from the upper left,
+// textured with small leaf clumps and with leaf tips hanging off the lower edge
+function leafCrown(P, cx, cy, rx, ry, p, seed) {
+  const R = mulberry32(seed), blobs = [];
+  for (let i = 0, n = Math.round(rx * ry / 150) + 6; i < n; i++) { const a = R() * Math.PI * 2, k = Math.sqrt(R()) * 0.66; blobs.push([cx + Math.cos(a) * k * rx, cy + Math.sin(a) * k * ry, rx * (0.3 + R() * 0.14)]); }
+  blobs.push([cx, cy - ry * 0.22, rx * 0.56], [cx - rx * 0.34, cy + ry * 0.18, rx * 0.46], [cx + rx * 0.34, cy + ry * 0.16, rx * 0.46]);
+  const x0 = Math.floor(cx - rx * 1.4), y0 = Math.floor(cy - ry * 1.4), w = Math.ceil(rx * 2.8) + 2, h = Math.ceil(ry * 2.8) + 8, M = new Uint8Array(w * h);
+  const has = (x, y) => x >= x0 && y >= y0 && x < x0 + w && y < y0 + h && M[(y - y0) * w + (x - x0)];
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    for (const [bx, by, r] of blobs) if ((x + .5 - bx) ** 2 + ((y + .5 - by) * 1.12) ** 2 <= r * r) { M[(y - y0) * w + (x - x0)] = 1; break; }
+  }
+  // leaf tips drooping from the bottom edge
+  for (let x = x0; x < x0 + w; x++) {
+    let low = -1; for (let y = y0 + h - 1; y >= y0; y--) if (has(x, y)) { low = y; break; }
+    if (low < cy || hash((x >> 1) + 7, seed) > 0.5) continue;
+    const len = 1 + Math.floor(hash(x >> 1, seed + 3) * 3);
+    for (let k = 1; k <= len && low + k < y0 + h; k++) M[(low + k - y0) * w + (x - x0)] = 1;
+  }
+  // leaf clumps: each pixel belongs to its nearest scattered clump centre; clumps are lit on their upper left
+  // and a darker crease runs where two clumps meet
+  const C = Math.max(6, Math.round(rx / 5));
+  const centre = (gx, gy) => [(gx + 0.15 + hash(gx * 3 + seed, gy) * 0.7) * C, (gy + 0.15 + hash(gy * 5 + seed, gx) * 0.7) * C];
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    if (!has(x, y)) continue;
+    const gx0 = Math.floor(x / C), gy0 = Math.floor(y / C);
+    let d1 = 1e9, d2 = 1e9, lx = 0, ly = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const [px, py] = centre(gx0 + a, gy0 + b), dx = x + .5 - px, dy = (y + .5 - py) * 1.15, d = Math.hypot(dx, dy);
+      if (d < d1) { d2 = d1; d1 = d; lx = dx / C; ly = dy / C; } else if (d < d2) d2 = d;
+    }
+    let v = -(x - cx) / rx * 0.45 - (y - cy) / ry * 0.75 + (-lx * 0.55 - ly * 0.8) * 0.7 + (hash(x * 7 + seed, y * 3) - .5) * 0.12;
+    if (d2 - d1 < 1.1 && ly > -0.2) v -= 0.45;
+    let c = v > 0.72 ? p.h : v > 0.22 ? p.l : v > -0.38 ? p.m : p.d;
+    if (!has(x, y + 1) || (!has(x, y + 2) && y > cy)) c = p.d; // shadowed underside
+    if ((c === p.h || c === p.l) && hash(x * 13 + seed, y * 7) < 0.035) c = p.s;
+    P.set(x, y, pk(c));
+  }
+}
 function trunk(P, cx, by, h, w, p) {
   for (let y = Math.round(by - h); y <= by; y++) {
     const t = (y - (by - h)) / h, half = w / 2 + (t > 0.7 ? ((t - 0.7) / 0.3) ** 2 * w * 0.75 : 0);
@@ -1002,11 +1082,10 @@ const SPR = (() => {
   const R = mulberry32(99);
   const tree = (p, rx, ry, seed) => {
     const w = Math.ceil(rx * 2 + 8), h = Math.ceil(ry * 2 + 40), P = new Pix(w, h, w >> 1, h - 3);
-    const cx = w / 2, cy = ry + 4;
-    grownTrunk(P, cx, h - 4, cy, rx * 0.11, rx * 0.17, cy + ry * 0.86, [[-0.48, 0.1], [0.46, 0.05], [0.04, -0.3]].map(([dx, dy]) => [cx + dx * rx, cy + dy * ry]), seed);
-    crown(P, cx, cy, rx, ry, p, seed);
-    // a low fringe of leaves where the branches disappear into the crown
-    for (let i = 0; i < 4; i++) lump(P, cx + (i - 1.5) * rx * 0.4, cy + ry * 0.58 + (i % 2) * 3, rx * (0.2 + hash(i, seed) * 0.06), p, seed * 7 + i);
+    // the crown sits low on a short, sturdy trunk with flared roots
+    const cx = w / 2, cy = h - 26 - ry * 0.85;
+    grownTrunk(P, cx, h - 4, cy, rx * 0.15, rx * 0.23, cy + ry * 0.8, [[-0.45, 0.05], [0.45, 0.0], [0.0, -0.35]].map(([dx, dy]) => [cx + dx * rx, cy + dy * ry]), seed);
+    leafCrown(P, cx, cy, rx, ry, p, seed);
     outline(P, pk(p.o));
     const c = P.flush(); c.crownH = ry * 2 + 8; return c;
   };
@@ -1140,7 +1219,7 @@ function bakeGround() {
   const woodAt = (tx, ty, px, py) => field(WF, px, py) + (nzG(px * 0.03, py * 0.03) - 0.5) * 0.12 + (hash(px >> 1, py >> 1) - .5) * 0.04 > 0.6;
   const pathAt = (px, py) => field(PF, px, py) + (nzG(px * 0.045 + 9, py * 0.045) - 0.5) * 0.34 + (hash(px >> 1, py >> 1) - .5) * 0.05;
   const pave = (tx, ty) => { const cx = tx + .5, cz = ty + .5; return (Math.abs(cx - PAL.x) < 6.5 && cz > PAL.z - 3 && cz < PAL.z + 9.5) ? 'palace' : (W.ruins && Math.abs(cx - W.ruins.x) < 5.5 && Math.abs(cz - W.ruins.z) < 3.5) ? 'ruin' : null; };
-  const S = PALS.stone;
+  const S = PALS.stone, stairs = [];
   for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
     const t = Gt(tx, ty), L = lvAt(tx, ty), y0 = ty * T - L * LH + TOPM, x0 = tx * T, pv = pave(tx, ty);
     const vert = t === 3 && (isWater(tx - 1, ty) || isWater(tx + 1, ty));
@@ -1183,25 +1262,8 @@ function bakeGround() {
     const Ls = ty < MH - 1 ? lvAt(tx, ty + 1) : L;
     if (Ls < L) {
       const fh = (L - Ls) * LH, fy = y0 + T, water = isWater(tx, ty + 1);
-      if (W.STAIR[ty * MW + tx]) {
-        // wide stone staircase: pale treads, dark risers with a shadow line, and stone side walls with posts
-        // stairs side by side join into one wide flight, with walls only on its outer ends
-        const joins = d => { const nx = tx + d; return nx >= 0 && nx < MW && W.STAIR[ty * MW + nx] && lvAt(nx, ty) === L && lvAt(nx, ty + 1) === Ls; };
-        const wl = !joins(-1), wr = !joins(1);
-        const steps = Math.max(3, Math.round(fh / 6)), sh = fh / steps;
-        for (let y = -6; y < fh + 1; y++) for (let lx = 0; lx < T; lx++) {
-          const d = wl && lx < 5 ? lx : wr && lx > T - 6 ? T - 1 - lx : -1, px = x0 + lx, py = fy + y;
-          let c = null;
-          if (d >= 0) {
-            // stone side wall with a capped post that rises above the top step
-            c = y < -5 ? null : d === 0 || y >= fh ? '#2a2420' : y < -3 ? '#f2e6cc' : y < -2 ? '#c8b89c' : d === 4 ? '#4a3e34' : y % 7 === 6 ? '#6a5a4c' : d === 1 ? '#c8b8a8' : '#a8968a';
-          } else if (y >= 0 && y < fh) {
-            const k = (y % sh + sh) % sh;
-            c = k < 1 ? '#3a3028' : k < sh * 0.55 ? (hash(px, Math.floor(y / sh)) < 0.06 ? '#d8c8a8' : '#f2e6cc') : k < sh - 1 ? '#b8a284' : '#8a7660';
-          } else if (y < 0 && hash(px, y) < 0.7) c = y === -1 ? '#8a7660' : PATHC.d; // worn ground leading onto the top step
-          if (c) P.set(px, py, pk(c));
-        }
-      } else {
+      if (W.STAIR[ty * MW + tx]) stairs.push([x0, fy, fh]);
+      {
         for (let y = 0; y < fh; y++) for (let lx = 0; lx < T; lx++) {
           const px = x0 + lx, row = Math.floor(y / 10), off = (row % 2) * 8 + (hash(tx, row) * 6 | 0), bu = (px + off) % 16, bv = y % 10;
           let c = bv === 9 || bu === 15 ? S.o : bv === 0 || bu === 0 ? S.h : hash(((px + off) / 16) | 0, row * 31 + ty) < 0.3 ? S.l : bv > 6 ? S.d : S.m;
@@ -1213,6 +1275,20 @@ function bakeGround() {
         for (let lx = 0; lx < T; lx++) { const hang = 1 + Math.floor(hash(x0 + lx, ty * 3) * 3.2); for (let y = 0; y < hang; y++) P.set(x0 + lx, fy + y, pk(y === hang - 1 ? Z.t : Z.d)); }
         if (hash(tx, ty * 7) < 0.25) { const vx = x0 + 4 + Math.floor(hash(tx * 3, ty) * (T - 8)), vl = 4 + Math.floor(hash(tx, ty * 5) * (fh - 4)); for (let y = 0; y < vl; y++) { P.set(vx + (y % 3 === 0 ? 1 : 0), fy + y, pk('#2f7a38')); if (y % 3 === 1) P.set(vx + 2, fy + y, pk('#5aa04a')); } }
       }
+    }
+  }
+  // staircases, drawn last so they stand out from the cliff and spill onto the ground below:
+  // a stone landing at the top, pale steps with dark risers, and stone side walls with capped posts
+  for (const [sx, sy, fh] of stairs) {
+    const top = sy - 8, bot = sy + fh + 12, L0 = sx - 4, R0 = sx + T + 4, steps = Math.max(4, Math.round((bot - sy) / 6)), sh = (bot - sy) / steps;
+    for (let y = sy + 2; y < bot + 3; y++) for (let k = 0; k < 4; k++) { const v = P.get(R0 + k, y); if (v) P.set(R0 + k, y, pkShade(v, 0.62)); }
+    for (let y = top; y < bot; y++) for (let x = L0; x < R0; x++) {
+      const d = Math.min(x - L0, R0 - 1 - x);
+      let c;
+      if (d < 6) c = d === 0 || y === bot - 1 || y === top ? '#2a2420' : y < top + 4 ? (y === top + 3 ? '#c8b89c' : '#f2e6cc') : d === 5 ? '#4a3e34' : (y - top) % 8 === 7 ? '#6a5a4c' : d === 1 ? '#d0c0b0' : '#a8968a';
+      else if (y < sy) c = y === sy - 1 ? '#8a7660' : hash(x, y) < 0.07 ? '#d8c8a8' : '#e8dcc4';
+      else { const k = (y - sy) % sh; c = k < 1 ? '#3a3028' : k < sh * 0.55 ? (hash(x, Math.floor((y - sy) / sh)) < 0.06 ? '#d8c8a8' : '#f2e6cc') : k < sh - 1 ? '#b8a284' : '#8a7660'; }
+      P.set(x, y, pk(c));
     }
   }
   const g = P.g; P.flush();
@@ -1421,8 +1497,7 @@ function paintElder(bloom) {
   for (let i = 0; i < 60; i++) { const x = 100 + hash(i, 2) * 40, y = 270 + hash(3, i) * 18; if (P.get(x, y)) P.set(x, y, pk(hash(i, 7) < 0.5 ? '#4c8a3a' : '#6aa84a')); }
   ell(P, 120, 250, 9, 15, pk('#140c10'));
   // the crown, plus a low skirt of leaves that hangs over where the trunk and branches meet it
-  crown(P, 72, 140, 62, 50, p, 7); crown(P, 168, 136, 60, 48, p, 8); crown(P, 120, 108, 84, 64, p, 9);
-  for (let i = 0; i < 8; i++) lump(P, 50 + i * 20, 178 + (i % 2) * 7 + hash(i, 3) * 4, 15 + hash(i, 5) * 5, p, 40 + i * 11);
+  leafCrown(P, 120, 140, 98, 62, p, 9);
   outline(P); return P.flush();
 }
 function paintFalls() {
@@ -1532,6 +1607,8 @@ function buildRuins2D() {
   addGlow(r.x, r.z - 1.1, 1.8, 30, '#7fe6d0', 0.7, 0.5);
   [[-3.4, 9], [-2.2, 4], [2.2, 8], [3.4, 2]].forEach(([x, n]) => { addStatic(paintOnce('col' + n, () => paintColumn(n)), r.x + x, r.z + 2.0); addObs(r.x + x, r.z + 2.0, 0.4, 'ruin', 4); if (n < 8) addStatic(paintOnce('drum', paintDrum), r.x + x + 1.2, r.z + 3.4); });
   for (let x = -4; x <= 4; x++) if (Math.abs(x) > 1) addObs(r.x + x, r.z - 1.5, 0.6, 'ruin', tops[x + 4] + 0.6);
+  // the wall, its dark doorway and everything hidden behind it are solid
+  WALLS.push({ minx: r.x - 4.6, maxx: r.x + 4.6, minz: r.z - 6, maxz: r.z - 1.0, h: 6 });
   for (const s of [-1, 1]) for (let z = -0.5; z <= 1.5; z++) addObs(r.x + s * 4, r.z + z, 0.55, 'ruin', 2.5);
 }
 
