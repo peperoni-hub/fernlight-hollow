@@ -769,8 +769,57 @@ function computeLevels(W) {
   }
   for (let i = 0; i < MW * (MH - 1); i++) if ((W.G[i] === 1 || W.G[i] === 3) && LV[i] > LV[i + MW]) STAIR[i] = 1;
   W.LV = LV; W.STAIR = STAIR; W.palLv = lp;
+  connectLevels(W);
+}
+// Walking can only change level on a staircase, so make sure every patch of ground can be reached from the start:
+// flood out from the start, and wherever a cliff cuts off unreached ground, build a staircase there
+function connectLevels(W) {
+  const LV = W.LV, STAIR = W.STAIR, N = MW * MH;
+  const open = i => W.G[i] !== 2 && (W.O[i] === 0 || W.G[i] === 1 || W.G[i] === 3);
+  // reached ground only ever grows, so the flood keeps going from where it stopped instead of starting over
+  const reach = new Uint8Array(N), q = [W.sy * MW + W.sx], DX = [1, -1, 0, 0], DZ = [0, 0, 1, -1];
+  reach[q[0]] = 1;
+  let head = 0;
+  const flood = () => {
+    for (; head < q.length; head++) {
+      const i = q[head], x = i % MW, z = (i / MW) | 0;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d], nz = z + DZ[d]; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue;
+        const j = nz * MW + nx; if (reach[j] || !open(j) || stepBlocked(x, z, nx, nz, W)) continue;
+        reach[j] = 1; q.push(j);
+      }
+    }
+  };
+  for (let guard = 0; guard < 600; guard++) {
+    flood();
+    // best fix: a staircase on a south-facing cliff with reached ground on one side and unreached ground on the other
+    let best = -1, bestScore = -1;
+    for (let i = MW; i < N - MW; i++) {
+      const j = i + MW, x = i % MW; if (x < 2 || x > MW - 3 || STAIR[i] || LV[i] <= LV[j] || !open(i) || !open(j) || reach[i] === reach[j]) continue;
+      const score = (W.G[i] === 1 || W.G[j] === 1 ? 2 : 0) + (LV[i - 1] === LV[i] && LV[i + 1] === LV[i] ? 1 : 0) + hash(i, W.seed & 1023) * 0.5;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best >= 0) { STAIR[best] = 1; q.push(reach[best] ? best : best + MW); continue; }
+    // otherwise the ground is only cut off by side edges: let the cut-off tiles touching reached ground slope down to it
+    let merged = 0;
+    for (let i = 0; i < N; i++) {
+      if (reach[i] || !open(i)) continue;
+      const x = i % MW, z = (i / MW) | 0;
+      for (let d = 0; d < 4; d++) { const nx = x + DX[d], nz = z + DZ[d]; if (nx < 0 || nz < 0 || nx >= MW || nz >= MH) continue; const j = nz * MW + nx; if (reach[j] && open(j)) { LV[i] = LV[j]; q.push(j); merged++; break; } }
+    }
+    if (!merged) break;
+  }
 }
 const lvAt = (tx, tz) => W.LV[clamp(tz, 0, MH - 1) * MW + clamp(tx, 0, MW - 1)];
+// can a walker step from tile (x0, z0) straight into the neighbouring tile (x1, z1)? only on level ground or down/up a staircase
+function stepBlocked(x0, z0, x1, z1, w = W) {
+  if (x1 < 0 || z1 < 0 || x1 >= MW || z1 >= MH) return false;
+  const a = w.LV[z0 * MW + x0], b = w.LV[z1 * MW + x1];
+  if (a === b) return false;
+  if (z0 === z1) return true;
+  const up = Math.min(z0, z1) * MW + x0;
+  return !(w.LV[up] > w.LV[up + MW] && w.STAIR[up]);
+}
 // is there a cliff face between row tUp and the row below it?
 function cliffZ(tx, tUp) {
   if (tUp < 0 || tUp >= MH - 1 || tx < 0 || tx >= MW) return false;
@@ -866,6 +915,30 @@ function trunk(P, cx, by, h, w, p) {
     }
   }
 }
+// A trunk that tapers up into the crown (topY sits inside the leaves) with limbs reaching to each tip,
+// shaded darker where the canopy casts its shadow so trunk and leaves read as one tree
+function grownTrunk(P, cx, by, topY, halfTop, halfBase, shadeY, tips, seed) {
+  const p = PALS.bark;
+  const col = (x, y, side) => { let c = side < -0.35 ? p.l : side < 0.4 ? p.m : p.d; if (y < shadeY || (y < shadeY + 3 && (x + y) % 2 === 0)) c = side < -0.35 ? p.m : p.d; return pk(c); };
+  const forkY = topY + (by - topY) * 0.42;
+  for (const [tx, ty] of tips) {
+    const L = Math.hypot(tx - cx, ty - forkY), nx = -(ty - forkY) / L, ny = (tx - cx) / L, w0 = halfBase * 0.7, w1 = Math.max(1, halfTop * 0.45);
+    for (let i = 0; i <= L * 2; i++) {
+      const t = i / (L * 2), w = w0 + (w1 - w0) * t, x = cx + (tx - cx) * t, y = forkY + (ty - forkY) * t - Math.sin(t * Math.PI) * L * 0.12;
+      for (let k = -w; k <= w; k += 0.5) P.set(x + nx * k, y + ny * k, col(x, y, (nx * k) / w));
+    }
+  }
+  const lean = (hash(seed, 3) - 0.5) * 3;
+  for (let y = Math.round(topY); y <= by; y++) {
+    const t = (y - topY) / (by - topY), half = halfTop + (halfBase - halfTop) * t + (t > 0.8 ? ((t - 0.8) / 0.2) ** 2 * halfBase * 0.9 : 0), x0 = cx + lean * (1 - t);
+    for (let x = Math.round(x0 - half); x <= x0 + half; x++) {
+      const u = (x - x0) / half;
+      let c = col(x, y, u * 1.2 - 0.1);
+      if (y >= shadeY && (Math.round(x - x0) * 3 + ((y / 5) | 0)) % 7 === 0) c = pk(p.d);
+      P.set(x, y, c);
+    }
+  }
+}
 function poly(P, pts, fn) {
   let y0 = 1e9, y1 = -1e9; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   for (let y = Math.floor(y0); y <= Math.ceil(y1); y++) {
@@ -929,8 +1002,11 @@ const SPR = (() => {
   const R = mulberry32(99);
   const tree = (p, rx, ry, seed) => {
     const w = Math.ceil(rx * 2 + 8), h = Math.ceil(ry * 2 + 40), P = new Pix(w, h, w >> 1, h - 3);
-    trunk(P, w / 2, h - 4, 34, Math.max(8, rx * 0.26), PALS.bark);
-    crown(P, w / 2, ry + 4, rx, ry, p, seed);
+    const cx = w / 2, cy = ry + 4;
+    grownTrunk(P, cx, h - 4, cy, rx * 0.11, rx * 0.17, cy + ry * 0.86, [[-0.48, 0.1], [0.46, 0.05], [0.04, -0.3]].map(([dx, dy]) => [cx + dx * rx, cy + dy * ry]), seed);
+    crown(P, cx, cy, rx, ry, p, seed);
+    // a low fringe of leaves where the branches disappear into the crown
+    for (let i = 0; i < 4; i++) lump(P, cx + (i - 1.5) * rx * 0.4, cy + ry * 0.58 + (i % 2) * 3, rx * (0.2 + hash(i, seed) * 0.06), p, seed * 7 + i);
     outline(P, pk(p.o));
     const c = P.flush(); c.crownH = ry * 2 + 8; return c;
   };
@@ -1089,8 +1165,9 @@ function bakeGround() {
         const side = vert ? ((lx <= 2 && isWater(tx - 1, ty)) || (lx >= T - 3 && isWater(tx + 1, ty))) : ((ly <= 2 && isWater(tx, ty - 1)) || (ly >= T - 3 && isWater(tx, ty + 1)));
         if (side) col = (vert ? ly : lx) % 10 === 0 ? '#3a2010' : '#6a4024';
       }
-      if (lx === 0 && lvAt(tx - 1, ty) < L) col = Z.t;
-      if (lx === T - 1 && lvAt(tx + 1, ty) < L) col = Z.t;
+      // side edges of a raised level: a mossy stone ledge you can't walk across
+      const dl = lvAt(tx - 1, ty) < L ? lx : lvAt(tx + 1, ty) < L ? T - 1 - lx : 99;
+      if (dl < 4) col = dl === 0 ? '#2a2420' : dl === 1 ? S.d : dl === 2 ? (hash(px, py >> 1) < 0.35 ? '#5aa04a' : S.m) : Z.t;
       P.set(px, y0 + ly, pk(col));
     }
     // grass tufts
@@ -1107,9 +1184,22 @@ function bakeGround() {
     if (Ls < L) {
       const fh = (L - Ls) * LH, fy = y0 + T, water = isWater(tx, ty + 1);
       if (W.STAIR[ty * MW + tx]) {
-        for (let y = 0; y < fh; y++) for (let lx = 0; lx < T; lx++) {
-          const sv = y % 5, wall = lx < 3 || lx > T - 4;
-          P.set(x0 + lx, fy + y, pk(wall ? (lx === 0 || lx === T - 1 ? S.o : S.d) : sv === 0 ? S.h : sv < 3 ? S.l : sv === 4 ? S.o : S.m));
+        // wide stone staircase: pale treads, dark risers with a shadow line, and stone side walls with posts
+        // stairs side by side join into one wide flight, with walls only on its outer ends
+        const joins = d => { const nx = tx + d; return nx >= 0 && nx < MW && W.STAIR[ty * MW + nx] && lvAt(nx, ty) === L && lvAt(nx, ty + 1) === Ls; };
+        const wl = !joins(-1), wr = !joins(1);
+        const steps = Math.max(3, Math.round(fh / 6)), sh = fh / steps;
+        for (let y = -6; y < fh + 1; y++) for (let lx = 0; lx < T; lx++) {
+          const d = wl && lx < 5 ? lx : wr && lx > T - 6 ? T - 1 - lx : -1, px = x0 + lx, py = fy + y;
+          let c = null;
+          if (d >= 0) {
+            // stone side wall with a capped post that rises above the top step
+            c = y < -5 ? null : d === 0 || y >= fh ? '#2a2420' : y < -3 ? '#f2e6cc' : y < -2 ? '#c8b89c' : d === 4 ? '#4a3e34' : y % 7 === 6 ? '#6a5a4c' : d === 1 ? '#c8b8a8' : '#a8968a';
+          } else if (y >= 0 && y < fh) {
+            const k = (y % sh + sh) % sh;
+            c = k < 1 ? '#3a3028' : k < sh * 0.55 ? (hash(px, Math.floor(y / sh)) < 0.06 ? '#d8c8a8' : '#f2e6cc') : k < sh - 1 ? '#b8a284' : '#8a7660';
+          } else if (y < 0 && hash(px, y) < 0.7) c = y === -1 ? '#8a7660' : PATHC.d; // worn ground leading onto the top step
+          if (c) P.set(px, py, pk(c));
         }
       } else {
         for (let y = 0; y < fh; y++) for (let lx = 0; lx < T; lx++) {
@@ -1644,8 +1734,10 @@ function move(b, dx, dz, flying, rad) {
   let hit = false;
   if (flying) { b.x += dx; b.z += dz; }
   else {
-    if (!waterBlock(b.x + dx, b.z, rad)) b.x += dx; else hit = true;
-    if (!waterBlock(b.x, b.z + dz, rad) && !(Math.floor(b.z) !== Math.floor(b.z + dz) && cliffZ(Math.floor(b.x), Math.min(Math.floor(b.z), Math.floor(b.z + dz))))) b.z += dz; else hit = true;
+    const tx = Math.floor(b.x), tz = Math.floor(b.z), nx0 = Math.floor(b.x + dx);
+    if (!waterBlock(b.x + dx, b.z, rad) && !(nx0 !== tx && stepBlocked(tx, tz, nx0, tz))) b.x += dx; else hit = true;
+    const tx2 = Math.floor(b.x), nz0 = Math.floor(b.z + dz);
+    if (!waterBlock(b.x, b.z + dz, rad) && !(nz0 !== tz && stepBlocked(tx2, tz, tx2, nz0))) b.z += dz; else hit = true;
   }
   eachObs(b.x, b.z, o => {
     if (flying && (o.kind === 'bush' || o.kind === 'rock' || o.kind === 'anvil')) return;
